@@ -1,0 +1,54 @@
+import tinox.core.db
+import tinox.core.env
+import service
+
+// Test helpers. Tests run against a dedicated database whose name must end in "_test";
+// every test starts from empty tables.
+class TestDb
+{
+    fnc reset() -> Nothing
+    {
+        const db = Env::getVar("PGDATABASE")
+        if (!db.endsWith("_test")) {
+            println("Refusing to run: PGDATABASE must name a test database ending in _test, got '" + db + "'")
+            exit(1)
+        }
+        DB::raw("TRUNCATE app_user, user_session, player, user_player, game, game_owner, rating, play_group, group_member, game_image, player_image RESTART IDENTITY CASCADE", [])
+    }
+
+    fnc admin() -> Actor
+    {
+        const a = new Actor()
+        a.userId = 0
+        a.username = "test-admin"
+        a.role = "ADMIN"
+        a.playerId = 0
+        return a
+    }
+
+    fnc user(playerId: Int64) -> Actor
+    {
+        const a = new Actor()
+        a.userId = 0
+        a.username = "test-user"
+        a.role = "USER"
+        a.playerId = playerId
+        return a
+    }
+
+    fnc form(title: String, minP: Int64, maxP: Int64) -> GameForm
+    {
+        const f = GameForm::blank()
+        f.title = title
+        f.category = "Strategie"
+        f.minPlayers = minP
+        f.maxPlayers = maxP
+        return f
+    }
+
+    // The message of the exception thrown by an action, "" if none.
+    fnc message(e: String) -> String
+    {
+        return e
+    }
+}

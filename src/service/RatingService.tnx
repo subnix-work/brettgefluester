@@ -1,0 +1,80 @@
+import tinox.core.db
+import domain
+
+namespace service
+{
+    // One rating per player and game (unique index), changeable at any time.
+    class RatingService
+    {
+        fnc label(stars: Int64) -> String
+        {
+            const labels = ["Nicht bewertet", "Spiele ich nicht gerne", "Eher ungern", "Spiele ich gelegentlich", "Spiele ich gerne", "Eines meiner Lieblingsspiele"]
+            if (stars < 0 || stars > 5) {
+                return ""
+            }
+            return labels[stars]
+        }
+
+        // Own player, players without an account; administrators may rate for everybody.
+        fnc mayRateFor(actor: Actor, playerId: Int64) -> Bool
+        {
+            if (actor.isAdmin() || actor.playerId == playerId) {
+                return true
+            }
+            return !PlayerService::hasAccount(playerId)
+        }
+
+        fnc requireMayRate(actor: Actor, playerId: Int64) -> Nothing
+        {
+            if (!RatingService::mayRateFor(actor, playerId)) {
+                throw "Du darfst nur für dich selbst und für Spieler ohne eigenes Konto bewerten"
+            }
+        }
+
+        fnc rate(actor: Actor, playerId: Int64, gameId: Int64, stars: Int64) -> Rating
+        {
+            Check::range(stars, "Bewertung", 1, 5)
+            PlayerService::find(playerId)
+            GameService::find(gameId)
+            RatingService::requireMayRate(actor, playerId)
+            var r: Rating = DB::of(Rating).filter(x => x.gameId == gameId && x.playerId == playerId).first()
+            if (r.id == 0) {
+                r = new Rating()
+                r.gameId = gameId
+                r.playerId = playerId
+            }
+            r.stars = stars
+            r.updatedAt = now()
+            return DB::of(Rating).save(r)
+        }
+
+        fnc remove(actor: Actor, playerId: Int64, gameId: Int64) -> Nothing
+        {
+            RatingService::requireMayRate(actor, playerId)
+            for r in DB::of(Rating).filter(x => x.gameId == gameId && x.playerId == playerId).limit(10).list() {
+                DB::of(Rating).delete(r)
+            }
+        }
+
+        fnc starsOf(playerId: Int64, gameId: Int64) -> Int64
+        {
+            const r: Rating = DB::of(Rating).filter(x => x.gameId == gameId && x.playerId == playerId).first()
+            return r.stars
+        }
+
+        fnc forGame(gameId: Int64) -> List<Rating>
+        {
+            return DB::of(Rating).filter(x => x.gameId == gameId).orderByDesc(x => x.stars).limit(10000).list()
+        }
+
+        fnc byPlayer(playerId: Int64) -> List<Rating>
+        {
+            return DB::of(Rating).filter(x => x.playerId == playerId).orderByDesc(x => x.stars).limit(10000).list()
+        }
+
+        fnc all() -> List<Rating>
+        {
+            return DB::of(Rating).limit(10000).list()
+        }
+    }
+}

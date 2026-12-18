@@ -1,0 +1,64 @@
+import tinox.core.ui
+import service
+
+namespace ui
+{
+    // A yes/no dialog before deleting something.
+    class Confirm
+    {
+        fnc ask(s: Session, text: String, action: String, target: Int64) -> Nothing
+        {
+            s.confirmOpen = true
+            s.confirmText = text
+            s.confirmAction = action
+            s.confirmTarget = target
+        }
+
+        fnc cancel(s: Session) -> Nothing
+        {
+            s.confirmOpen = false
+            s.confirmAction = ""
+        }
+
+        fnc dialog(s: Session) -> Component
+        {
+            if (!s.confirmOpen) {
+                return Component::dialog("Bitte bestätigen", Component::none(), false, fn(v: String) { Confirm::cancel(s) })
+            }
+            const body = Component::vbox([
+                Component::label(s.confirmText),
+                W::actions([
+                    W::danger("Ja, löschen", fn(v: String) { Confirm::run(s) }),
+                    W::btn2("Abbrechen", fn(v: String) { Confirm::cancel(s) })
+                ])
+            ])
+            return Component::dialog("Bitte bestätigen", body, true, fn(v: String) { Confirm::cancel(s) })
+        }
+
+        fnc run(s: Session) -> Nothing
+        {
+            const action = s.confirmAction
+            const target = s.confirmTarget
+            Confirm::cancel(s)
+            if (action == "deleteGame") {
+                GameService::delete(s.actor, target)
+                Router::go(s, "games", "/spiele")
+                s.ok("Das Spiel wurde gelöscht.")
+            }
+            if (action == "deletePlayer") {
+                PlayerService::delete(s.actor, target)
+                Router::go(s, "players", "/spieler")
+                s.ok("Der Spieler wurde gelöscht.")
+            }
+            if (action == "deleteGroup") {
+                GroupService::delete(target)
+                Router::go(s, "groups", "/gruppen")
+                s.ok("Die Gruppe wurde gelöscht.")
+            }
+            if (action == "deleteUser") {
+                UserService::delete(s.actor, target)
+                s.ok("Das Benutzerkonto wurde gelöscht.")
+            }
+        }
+    }
+}

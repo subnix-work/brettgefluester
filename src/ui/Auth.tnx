@@ -1,0 +1,96 @@
+import domain
+import service
+
+namespace ui
+{
+    // Sign-in state of a session.
+    class Auth
+    {
+        fnc signIn(s: Session, user: AppUser, token: String) -> Nothing
+        {
+            s.token = token
+            s.actor = UserService::actorFor(user)
+            s.mediaKey = Media::key()
+            s.ratePlayerId = s.actor.playerId
+        }
+
+        fnc restore(s: Session, token: String) -> Nothing
+        {
+            if (token.len() == 0) {
+                return
+            }
+            const user = UserService::userForToken(token)
+            if (user.id == 0) {
+                s.store = "clear"
+                return
+            }
+            Auth::signIn(s, user, token)
+        }
+
+        // Accounts can be locked, deleted or get a new password while a tab is open.
+        fnc stillValid(s: Session) -> Bool
+        {
+            const user = UserService::userForToken(s.token)
+            if (user.id == 0) {
+                return false
+            }
+            s.actor = UserService::actorFor(user)
+            return true
+        }
+
+        fnc dropSession(s: Session) -> Nothing
+        {
+            s.token = ""
+            s.actor = new Actor()
+            s.actor.role = ""
+            s.actor.username = ""
+            s.store = "clear"
+            Router::go(s, "login", "/anmelden")
+        }
+
+        fnc login(s: Session) -> Nothing
+        {
+            const user = UserService::login(s.loginName, s.loginPassword)
+            const token = UserService::createSession(user)
+            Auth::signIn(s, user, token)
+            s.store = "set:" + token
+            s.loginPassword = ""
+            var target = s.path
+            if (target == "/anmelden" || target == "/einrichtung") {
+                target = "/"
+            }
+            Router::open(s, target)
+        }
+
+        fnc logout(s: Session) -> Nothing
+        {
+            UserService::logout(s.token)
+            Auth::dropSession(s)
+            Session::clearInputs(s)
+            s.ok("Du bist abgemeldet.")
+        }
+
+        // First administrator in the browser, allowed only while no account exists.
+        fnc setup(s: Session) -> Nothing
+        {
+            if (!Auth::setupOpen()) {
+                throw "Die Ersteinrichtung ist nicht (mehr) möglich"
+            }
+            if (s.setupPassword != s.setupPassword2) {
+                throw "Die Passwörter stimmen nicht überein"
+            }
+            const user = UserService::createUnchecked(s.setupName, s.setupPassword, "ADMIN")
+            s.loginName = user.username
+            s.loginPassword = s.setupPassword
+            s.setupPassword = ""
+            s.setupPassword2 = ""
+            Auth::login(s)
+            s.ok("Willkommen! Dein Administratorkonto ist angelegt.")
+        }
+
+        fnc setupOpen() -> Bool
+        {
+            return Config::setupEnabled() && UserService::count() == 0
+        }
+    }
+}

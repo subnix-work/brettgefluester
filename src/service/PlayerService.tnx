@@ -1,0 +1,96 @@
+import tinox.core.db
+import domain
+
+namespace service
+{
+    class PlayerService
+    {
+        fnc list() -> List<Player>
+        {
+            return DB::of(Player).orderBy(p => p.name).limit(10000).list()
+        }
+
+        fnc count() -> Int64
+        {
+            return DB::of(Player).count()
+        }
+
+        fnc find(id: Int64) -> Player
+        {
+            const p: Player = DB::of(Player).filter(x => x.id == id).first()
+            if (p.id == 0) {
+                throw "Spieler nicht gefunden"
+            }
+            return p
+        }
+
+        fnc checkUniqueName(name: String, exceptId: Int64) -> Nothing
+        {
+            for p in PlayerService::list() {
+                if (p.id != exceptId && p.name.toLowerCase() == name.toLowerCase()) {
+                    throw "Es gibt schon einen Spieler mit diesem Namen"
+                }
+            }
+        }
+
+        fnc create(name: String) -> Player
+        {
+            const clean = Check::name(name, "Name", 100)
+            PlayerService::checkUniqueName(clean, 0)
+            const p = new Player()
+            p.name = clean
+            p.createdAt = now()
+            return DB::of(Player).save(p)
+        }
+
+        fnc rename(id: Int64, name: String) -> Player
+        {
+            const p = PlayerService::find(id)
+            const clean = Check::name(name, "Name", 100)
+            PlayerService::checkUniqueName(clean, id)
+            p.name = clean
+            return DB::of(Player).save(p)
+        }
+
+        // Ratings, ownerships, memberships and the picture go with the player (ON DELETE CASCADE).
+        fnc delete(actor: Actor, id: Int64) -> Nothing
+        {
+            if (!actor.isAdmin()) {
+                throw "Nur Administratoren dürfen Spieler löschen"
+            }
+            DB::of(Player).delete(PlayerService::find(id))
+        }
+
+        fnc names() -> Map<String, String>
+        {
+            const m: Map<String, String> = Map::new()
+            for p in PlayerService::list() {
+                m.insert(p.id.toString(), p.name)
+            }
+            return m
+        }
+
+        fnc ownedGameIds(playerId: Int64) -> List<Int64>
+        {
+            var ids: List<Int64> = []
+            for o in DB::of(GameOwner).filter(x => x.playerId == playerId).limit(10000).list() {
+                ids.push(o.gameId)
+            }
+            return ids
+        }
+
+        fnc groupIds(playerId: Int64) -> List<Int64>
+        {
+            var ids: List<Int64> = []
+            for m in DB::of(GroupMember).filter(x => x.playerId == playerId).limit(10000).list() {
+                ids.push(m.groupId)
+            }
+            return ids
+        }
+
+        fnc hasAccount(playerId: Int64) -> Bool
+        {
+            return DB::of(UserPlayer).filter(x => x.playerId == playerId).count() > 0
+        }
+    }
+}

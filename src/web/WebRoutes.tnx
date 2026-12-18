@@ -1,0 +1,136 @@
+import tinox.core.http_server
+import tinox.core.ui
+import tinox.core.db
+import service
+
+namespace web
+{
+    // Plain HTTP: the page shell for every app path, the client scripts, pictures and the health check.
+    // The UI itself runs over the WebSocket of UiEndpoint.
+    class WebRoutes
+    {
+        fnc shell() -> String
+        {
+            const head = "<title>Brettgeflüster</title>\n<link rel=\"icon\" href=\"/static/favicon.svg\" type=\"image/svg+xml\">\n<meta name=\"theme-color\" content=\"#b4532a\">"
+            const tail = "<link rel=\"stylesheet\" href=\"/static/app.css\">\n<script src=\"/static/app.js\"></script>\n</head>"
+            return Assets::shellHtmlWithTheme(Config::publicWsPort(), "material").replace("<html lang=\"en\"", "<html lang=\"de\"").replace("<title>Tinox-UI</title>", head).replace("</head>", tail)
+        }
+
+        fnc page(ctx: HttpContext) -> HttpContext
+        {
+            WebRoutes::secure(ctx).header("Cache-Control", "no-cache").html(WebRoutes::shell())
+            return ctx
+        }
+
+        fnc secure(ctx: HttpContext) -> HttpResponse
+        {
+            const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            return ctx.response.header("X-Content-Type-Options", "nosniff").header("X-Frame-Options", "DENY").header("Referrer-Policy", "same-origin").header("Content-Security-Policy", csp)
+        }
+
+        @GET @Path("/") @Produces("text/html")
+        fn root(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/anmelden") @Produces("text/html")
+        fn login(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/einrichtung") @Produces("text/html")
+        fn setup(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/spiele") @Produces("text/html")
+        fn games(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/spiele/neu") @Produces("text/html")
+        fn gameNew(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/spiele/:id") @Produces("text/html")
+        fn game(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/spiele/:id/bearbeiten") @Produces("text/html")
+        fn gameEdit(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/spieler") @Produces("text/html")
+        fn players(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/spieler/:id") @Produces("text/html")
+        fn player(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/gruppen") @Produces("text/html")
+        fn groups(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/gruppen/neu") @Produces("text/html")
+        fn groupNew(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/gruppen/:id") @Produces("text/html")
+        fn group(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/vorschlaege") @Produces("text/html")
+        fn suggest(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/benutzer") @Produces("text/html")
+        fn users(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/profil") @Produces("text/html")
+        fn profile(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET
+        @Path("/ui.js")
+        fn clientJs(@HttpContext ctx: HttpContext) -> HttpContext
+        {
+            WebRoutes::secure(ctx).header("Cache-Control", "no-cache").content(ClientJs::patched(), "application/javascript; charset=utf-8")
+            return ctx
+        }
+
+        fnc staticFile(ctx: HttpContext, name: String, contentType: String) -> HttpContext
+        {
+            const path = Config::get("BG_STATIC_DIR", "static") + "/" + name
+            if (!fileExists(path)) {
+                ctx.response.status(404).text("nicht gefunden")
+                return ctx
+            }
+            WebRoutes::secure(ctx).header("Cache-Control", "no-cache").content(fileReadAllText(path), contentType)
+            return ctx
+        }
+
+        @GET @Path("/static/app.js")
+        fn appJs(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::staticFile(ctx, "app.js", "application/javascript; charset=utf-8") }
+
+        @GET @Path("/static/app.css")
+        fn appCss(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::staticFile(ctx, "app.css", "text/css; charset=utf-8") }
+
+        @GET @Path("/static/favicon.svg")
+        fn favicon(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::staticFile(ctx, "favicon.svg", "image/svg+xml") }
+
+        @GET @Path("/favicon.ico")
+        fn faviconIco(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::staticFile(ctx, "favicon.svg", "image/svg+xml") }
+
+        // Signed picture links (see Media): /media/game/12/7/<signature>
+        @GET
+        @Path("/media/:kind/:owner/:image/:sig")
+        fn media(@PathParam kind: String, @PathParam owner: Int64, @PathParam image: Int64, @PathParam sig: String, @HttpContext ctx: HttpContext) -> HttpContext
+        {
+            const svg = Media::svg(kind, owner, image, sig)
+            if (svg.len() == 0) {
+                ctx.response.status(404).text("nicht gefunden")
+                return ctx
+            }
+            WebRoutes::secure(ctx).header("Cache-Control", "private, max-age=31536000, immutable").content(svg, "image/svg+xml")
+            return ctx
+        }
+
+        // Liveness and readiness: answers 200 only when the database answers.
+        @GET
+        @Path("/health")
+        @Produces("application/json")
+        fn health(@HttpContext ctx: HttpContext) -> HttpContext
+        {
+            const rows = DB::raw("SELECT 1 AS ok", [])
+            if (rows.len() == 1 && rows[0]["ok"] == "1") {
+                ctx.response.header("Cache-Control", "no-store").json("{\"status\":\"ok\",\"database\":\"ok\"}")
+            } else {
+                ctx.response.status(503).json("{\"status\":\"error\",\"database\":\"error\"}")
+            }
+            return ctx
+        }
+    }
+}

@@ -1,0 +1,17 @@
+namespace service
+{
+    // The signed-in user on whose behalf an action runs.
+    class Actor
+    {
+        var userId: Int64
+        var username: String
+        var role: String
+        // linked player, 0 = none
+        var playerId: Int64
+
+        fn isAdmin() -> Bool
+        {
+            return this.role == "ADMIN"
+        }
+    }
+}

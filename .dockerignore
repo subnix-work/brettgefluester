@@ -1,0 +1,13 @@
+.git
+.github
+.env
+.tinox
+brettgefluester
+*.ll
+*.config.json
+docs
+backups
+data
+scripts
+tests
+.*.tinox-build

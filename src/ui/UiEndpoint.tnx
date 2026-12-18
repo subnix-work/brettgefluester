@@ -1,0 +1,22 @@
+import tinox.core.websocket
+
+namespace ui
+{
+    // WebSocket of the browser UI. Port 8088 inside the container; the browser connects to
+    // BG_PUBLIC_WS_PORT (see web.WebRoutes.shell).
+    @ApplicationComponent
+    @WebsocketEndpoint("/__tinoxui", 8088)
+    class UiEndpoint
+    {
+        @Inject var hub: Hub
+
+        @OnOpen
+        fn onOpen(conn: Int64) -> Nothing { this.hub.connect(conn) }
+
+        @OnMessage
+        fn onMessage(conn: Int64, msg: String) -> Nothing { this.hub.receive(conn, msg) }
+
+        @OnClose
+        fn onClose(conn: Int64) -> Nothing { this.hub.disconnect(conn) }
+    }
+}

@@ -1,0 +1,198 @@
+import tinox.core.db
+import domain
+
+namespace service
+{
+    class GameService
+    {
+        fnc count() -> Int64
+        {
+            return DB::of(Game).count()
+        }
+
+        fnc all() -> List<Game>
+        {
+            return DB::of(Game).orderBy(g => g.title).limit(10000).list()
+        }
+
+        fnc find(id: Int64) -> Game
+        {
+            const g: Game = DB::of(Game).filter(x => x.id == id).first()
+            if (g.id == 0) {
+                throw "Spiel nicht gefunden"
+            }
+            return g
+        }
+
+        fnc complexityName(level: Int64) -> String
+        {
+            const names = ["", "Einsteiger", "Leicht", "Mittel", "Anspruchsvoll", "Experte"]
+            if (level < 1 || level > 5) {
+                return "?"
+            }
+            return names[level]
+        }
+
+        fnc defaultCategories() -> List<String>
+        {
+            return ["Familienspiel", "Kennerspiel", "Expertenspiel", "Strategie", "Kooperativ", "Partyspiel", "Kartenspiel", "Würfelspiel", "Deduktion", "Legespiel", "Worker Placement", "Deckbau", "Abenteuer", "Quiz", "Kinderspiel", "Zwei-Personen-Spiel"]
+        }
+
+        // Default categories plus every category already in use, without duplicates.
+        fnc categories() -> List<String>
+        {
+            var out: List<String> = GameService::defaultCategories()
+            for row in DB::raw("SELECT DISTINCT category FROM game WHERE category <> '' ORDER BY category", []) {
+                const c = row["category"]
+                if (!out.contains(c)) {
+                    out.push(c)
+                }
+            }
+            return out
+        }
+
+        fnc usedCategories() -> List<String>
+        {
+            var out: List<String> = []
+            for row in DB::raw("SELECT DISTINCT category FROM game WHERE category <> '' ORDER BY category", []) {
+                out.push(row["category"])
+            }
+            return out
+        }
+
+        fnc validate(f: GameForm, g: Game) -> Nothing
+        {
+            g.title = Check::text(f.title, "Titel", 1, 200)
+            g.description = Check::text(f.description, "Beschreibung", 0, 5000)
+            g.coverUrl = Check::url(f.coverUrl, "Cover-URL")
+            g.minPlayers = Check::range(f.minPlayers, "Minimale Spieleranzahl", 1, 99)
+            g.maxPlayers = Check::range(f.maxPlayers, "Maximale Spieleranzahl", 1, 99)
+            if (g.maxPlayers < g.minPlayers) {
+                throw "Die maximale Spieleranzahl muss mindestens so groß sein wie die minimale"
+            }
+            GameService::validateOptimal(f, g)
+            g.playTime = Check::range(f.playTime, "Spieldauer", 1, 1440)
+            g.minAge = Check::range(f.minAge, "Mindestalter", 0, 99)
+            g.category = Check::name(f.category, "Kategorie", 80)
+            g.complexity = Check::range(f.complexity, "Schwierigkeitsgrad", 1, 5)
+            g.bggUrl = Check::bggUrl(f.bggUrl)
+        }
+
+        // The optimal player count is optional (both 0) and must lie within the allowed range.
+        fnc validateOptimal(f: GameForm, g: Game) -> Nothing
+        {
+            if (f.optMin == 0 && f.optMax == 0) {
+                g.optMin = 0
+                g.optMax = 0
+                return
+            }
+            var hi = f.optMax
+            if (hi == 0) {
+                hi = f.optMin
+            }
+            if (f.optMin < g.minPlayers || hi > g.maxPlayers || f.optMin > hi) {
+                throw "Die optimale Spieleranzahl muss zwischen minimaler und maximaler Spieleranzahl liegen"
+            }
+            g.optMin = f.optMin
+            g.optMax = hi
+        }
+
+        fnc create(f: GameForm) -> Game
+        {
+            const g = new Game()
+            GameService::validate(f, g)
+            GameService::checkDuplicate(g.title, 0)
+            g.createdAt = now()
+            const saved: Game = DB::of(Game).save(g)
+            GameService::setOwners(saved.id, f.owners)
+            return saved
+        }
+
+        fnc update(id: Int64, f: GameForm) -> Game
+        {
+            const g = GameService::find(id)
+            GameService::validate(f, g)
+            GameService::checkDuplicate(g.title, id)
+            const saved: Game = DB::of(Game).save(g)
+            GameService::setOwners(id, f.owners)
+            return saved
+        }
+
+        fnc checkDuplicate(title: String, exceptId: Int64) -> Nothing
+        {
+            const rows = DB::raw("SELECT id FROM game WHERE lower(title) = lower($1) AND id <> $2", [title, exceptId.toString()])
+            if (rows.len() > 0) {
+                throw "Ein Spiel mit diesem Titel gibt es schon"
+            }
+        }
+
+        fnc delete(actor: Actor, id: Int64) -> Nothing
+        {
+            if (!actor.isAdmin()) {
+                throw "Nur Administratoren dürfen Spiele löschen"
+            }
+            DB::of(Game).delete(GameService::find(id))
+        }
+
+        fnc formOf(g: Game) -> GameForm
+        {
+            const f = new GameForm()
+            f.title = g.title
+            f.description = g.description
+            f.coverUrl = g.coverUrl
+            f.minPlayers = g.minPlayers
+            f.maxPlayers = g.maxPlayers
+            f.optMin = g.optMin
+            f.optMax = g.optMax
+            f.playTime = g.playTime
+            f.minAge = g.minAge
+            f.category = g.category
+            f.complexity = g.complexity
+            f.bggUrl = g.bggUrl
+            f.owners = GameService::ownerIds(g.id)
+            return f
+        }
+
+        fnc ownerIds(gameId: Int64) -> List<Int64>
+        {
+            var ids: List<Int64> = []
+            for o in DB::of(GameOwner).filter(x => x.gameId == gameId).limit(10000).list() {
+                ids.push(o.playerId)
+            }
+            return ids
+        }
+
+        fnc setOwners(gameId: Int64, playerIds: List<Int64>) -> Nothing
+        {
+            for p in playerIds {
+                PlayerService::find(p)
+            }
+            DB::raw("DELETE FROM game_owner WHERE game_id = $1", [gameId.toString()])
+            var done: List<Int64> = []
+            for p in playerIds {
+                if (!done.contains(p)) {
+                    const o = new GameOwner()
+                    o.gameId = gameId
+                    o.playerId = p
+                    DB::of(GameOwner).save(o)
+                    done.push(p)
+                }
+            }
+        }
+
+        fnc toggleOwner(gameId: Int64, playerId: Int64) -> Nothing
+        {
+            GameService::find(gameId)
+            PlayerService::find(playerId)
+            const existing: GameOwner = DB::of(GameOwner).filter(x => x.gameId == gameId && x.playerId == playerId).first()
+            if (existing.id != 0) {
+                DB::of(GameOwner).delete(existing)
+                return
+            }
+            const o = new GameOwner()
+            o.gameId = gameId
+            o.playerId = playerId
+            DB::of(GameOwner).save(o)
+        }
+    }
+}

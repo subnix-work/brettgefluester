@@ -1,0 +1,39 @@
+namespace service
+{
+    // Raw input of the game form; GameService validates it.
+    class GameForm
+    {
+        var title: String
+        var description: String
+        var coverUrl: String
+        var minPlayers: Int64
+        var maxPlayers: Int64
+        var optMin: Int64
+        var optMax: Int64
+        var playTime: Int64
+        var minAge: Int64
+        var category: String
+        var complexity: Int64
+        var bggUrl: String
+        var owners: List<Int64>
+
+        fnc blank() -> GameForm
+        {
+            const f = new GameForm()
+            f.title = ""
+            f.description = ""
+            f.coverUrl = ""
+            f.minPlayers = 2
+            f.maxPlayers = 4
+            f.optMin = 0
+            f.optMax = 0
+            f.playTime = 45
+            f.minAge = 8
+            f.category = ""
+            f.complexity = 2
+            f.bggUrl = ""
+            f.owners = []
+            return f
+        }
+    }
+}

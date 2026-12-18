@@ -1,0 +1,137 @@
+import tinox.core.ui
+import service
+import domain
+
+namespace ui
+{
+    // Account administration; only administrators reach this page.
+    class UsersPage
+    {
+        fnc create(s: Session) -> Nothing
+        {
+            const u = UserService::create(s.actor, s.nuName, s.nuPassword, s.nuRole, s.nuPlayerId)
+            s.nuName = ""
+            s.nuPassword = ""
+            s.nuPlayerId = 0
+            s.nuRole = "USER"
+            s.ok("Das Konto „" + u.username + "“ wurde angelegt.")
+        }
+
+        fnc setPassword(s: Session) -> Nothing
+        {
+            UserService::setPassword(s.actor, s.pwUserId, s.pwValue)
+            s.pwUserId = 0
+            s.pwValue = ""
+            s.ok("Das Passwort wurde geändert; bestehende Anmeldungen des Kontos wurden beendet.")
+        }
+
+        fnc toggleRole(s: Session, u: AppUser) -> Nothing
+        {
+            var role = "ADMIN"
+            if (u.role == "ADMIN") {
+                role = "USER"
+            }
+            UserService::update(s.actor, u.id, role, u.active)
+            s.ok("Die Rolle von „" + u.username + "“ wurde geändert.")
+        }
+
+        fnc toggleActive(s: Session, u: AppUser) -> Nothing
+        {
+            UserService::update(s.actor, u.id, u.role, !u.active)
+            if (u.active) {
+                s.ok("„" + u.username + "“ ist gesperrt.")
+            } else {
+                s.ok("„" + u.username + "“ ist wieder aktiv.")
+            }
+        }
+
+        fnc link(s: Session, userId: Int64, value: String) -> Nothing
+        {
+            UserService::linkPlayer(s.actor, userId, W::num(value))
+            s.ok("Die Verknüpfung wurde gespeichert.")
+        }
+
+        fnc playerLabels(players: List<Player>) -> List<String>
+        {
+            var labels: List<String> = ["— kein Spieler —"]
+            for p in players {
+                labels.push(p.name)
+            }
+            return labels
+        }
+
+        fnc playerIds(players: List<Player>) -> List<String>
+        {
+            var ids: List<String> = ["0"]
+            for p in players {
+                ids.push(p.id.toString())
+            }
+            return ids
+        }
+
+        fnc render(s: Session) -> Component
+        {
+            if (!s.actor.isAdmin()) {
+                return W::panel("Kein Zugriff", W::empty("Nur Administratoren verwalten Benutzerkonten."))
+            }
+            const players = PlayerService::list()
+            const form = Component::vbox([
+                Component::hbox([
+                    W::field("Benutzername", Component::textField(s.nuName, fn(v: String) { s.nuName = v }).withDomId("bg-nu-name")),
+                    W::field("Startpasswort (min. 8 Zeichen)", Component::passwordField(s.nuPassword, fn(v: String) { s.nuPassword = v }).withDomId("bg-nu-password")),
+                    W::field("Rolle", W::choice(["Benutzer", "Administrator"], ["USER", "ADMIN"], s.nuRole, fn(v: String) { s.nuRole = v })),
+                    W::field("Verknüpfter Spieler", W::choice(UsersPage::playerLabels(players), UsersPage::playerIds(players), s.nuPlayerId.toString(), fn(v: String) { s.nuPlayerId = W::num(v) }))
+                ]).withDomId("bg-formgrid-user"),
+                W::actions([W::btn("Konto anlegen", fn(v: String) { UsersPage::create(s) }).withDomId("bg-submit-user")])
+            ]).withStyle("gap:1rem;")
+            var rows: List<Component> = []
+            for u in UserService::list() {
+                rows.push(UsersPage::row(s, u, players))
+            }
+            return Component::vbox([
+                W::pageHead("Benutzer", []),
+                W::panel("Neues Konto", form),
+                W::panel("Konten", Component::vbox(rows).withDomId("bg-list"))
+            ]).withStyle("gap:1rem;")
+        }
+
+        fnc row(s: Session, u: AppUser, players: List<Player>) -> Component
+        {
+            const id = u.id
+            var role = W::pill("Benutzer", "")
+            if (u.role == "ADMIN") {
+                role = W::pill("Administrator", "ok")
+            }
+            var state = Component::none()
+            if (!u.active) {
+                state = W::pill("gesperrt", "warn")
+            }
+            var lockLabel = "Sperren"
+            if (!u.active) {
+                lockLabel = "Entsperren"
+            }
+            var actions: List<Component> = [
+                W::choice(UsersPage::playerLabels(players), UsersPage::playerIds(players), UserService::playerOf(u.id).toString(), fn(v: String) { UsersPage::link(s, id, v) }).withTooltip("Verknüpfter Spieler"),
+                W::small("Rolle wechseln", fn(v: String) { UsersPage::toggleRole(s, u) }).withDomId("bg-btn-secondary-role"),
+                W::small(lockLabel, fn(v: String) { UsersPage::toggleActive(s, u) }).withDomId("bg-btn-secondary-lock"),
+                W::small("Passwort setzen", fn(v: String) { s.pwUserId = id }).withDomId("bg-btn-secondary-pw")
+            ]
+            if (u.id != s.actor.userId) {
+                actions.push(W::small("Löschen", fn(v: String) { Confirm::ask(s, "Soll das Konto „" + u.username + "“ gelöscht werden? Der verknüpfte Spieler bleibt erhalten.", "deleteUser", id) }).withDomId("bg-btn-danger-del"))
+            }
+            var items: List<Component> = [
+                Component::label("👤").withStyle("font-size:1.3rem;"),
+                Component::vbox([Component::label(u.username).withStyle("font-weight:600;"), Component::hbox([role, state])]).withStyle("gap:0.2rem;"),
+                W::actions(actions)
+            ]
+            if (s.pwUserId == u.id) {
+                items.push(Component::hbox([
+                    W::field("Neues Passwort", Component::passwordField(s.pwValue, fn(v: String) { s.pwValue = v }).withDomId("bg-pw-value")),
+                    W::btn("Setzen", fn(v: String) { UsersPage::setPassword(s) }),
+                    W::btn2("Abbrechen", fn(v: String) { s.pwUserId = 0 })
+                ]).withStyle("align-items:flex-end;flex-wrap:wrap;flex-basis:100%;"))
+            }
+            return Component::hbox(items).withDomId("bg-row")
+        }
+    }
+}

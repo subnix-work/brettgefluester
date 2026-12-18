@@ -1,0 +1,63 @@
+import tinox.core.env
+
+namespace service
+{
+    // Runtime configuration from environment variables. Database access uses the
+    // standard libpq variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE).
+    class Config
+    {
+        fnc get(name: String, fallback: String) -> String
+        {
+            const v = Env::getVar(name)
+            if (v.trim().len() == 0) {
+                return fallback
+            }
+            return v.trim()
+        }
+
+        fnc number(name: String, fallback: Int64, min: Int64, max: Int64) -> Int64
+        {
+            const raw = Config::get(name, "")
+            if (raw.len() == 0) {
+                return fallback
+            }
+            if (!Check::isDigits(raw) || raw.len() > 9) {
+                println("Konfigurationsfehler: " + name + " muss eine Zahl sein")
+                exit(1)
+            }
+            const v = raw.toInt()
+            if (v < min || v > max) {
+                println("Konfigurationsfehler: " + name + " muss zwischen " + min.toString() + " und " + max.toString() + " liegen")
+                exit(1)
+            }
+            return v
+        }
+
+        // Port the browser uses for the UI WebSocket (differs from 8088 behind a port mapping or proxy).
+        fnc publicWsPort() -> Int64
+        {
+            return Config::number("BG_PUBLIC_WS_PORT", 8088, 1, 65535)
+        }
+
+        fnc sessionDays() -> Int64
+        {
+            return Config::number("BG_SESSION_DAYS", 30, 1, 365)
+        }
+
+        fnc adminUsername() -> String
+        {
+            return Config::get("BG_ADMIN_USERNAME", "")
+        }
+
+        fnc adminPassword() -> String
+        {
+            return Config::get("BG_ADMIN_PASSWORD", "")
+        }
+
+        // "true" allows creating the first administrator in the browser when no user exists yet.
+        fnc setupEnabled() -> Bool
+        {
+            return Config::get("BG_ALLOW_WEB_SETUP", "true") == "true"
+        }
+    }
+}

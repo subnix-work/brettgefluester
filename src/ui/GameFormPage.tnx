@@ -1,0 +1,90 @@
+import tinox.core.ui
+import service
+
+namespace ui
+{
+    class GameFormPage
+    {
+        fnc startNew(s: Session) -> Nothing
+        {
+            s.editId = 0
+            s.form = GameForm::blank()
+            if (s.actor.playerId > 0) {
+                s.form.owners = [s.actor.playerId]
+            }
+            Router::go(s, "gameForm", "/spiele/neu")
+        }
+
+        fnc startEdit(s: Session, id: Int64) -> Nothing
+        {
+            s.editId = id
+            s.form = GameService::formOf(GameService::find(id))
+            Router::go(s, "gameForm", "/spiele/" + id.toString() + "/bearbeiten")
+        }
+
+        fnc save(s: Session) -> Nothing
+        {
+            if (s.editId == 0) {
+                const g = GameService::create(s.form)
+                GameDetailPage::show(s, g.id)
+                s.ok("„" + g.title + "“ wurde angelegt.")
+                return
+            }
+            const g = GameService::update(s.editId, s.form)
+            GameDetailPage::show(s, g.id)
+            s.ok("Die Änderungen wurden gespeichert.")
+        }
+
+        fnc cancel(s: Session) -> Nothing
+        {
+            if (s.editId == 0) {
+                Router::go(s, "games", "/spiele")
+                return
+            }
+            GameDetailPage::show(s, s.editId)
+        }
+
+        fnc complexityChoice(f: GameForm) -> Component
+        {
+            return W::choice(["1 – Einsteiger", "2 – Leicht", "3 – Mittel", "4 – Anspruchsvoll", "5 – Experte"], ["1", "2", "3", "4", "5"], f.complexity.toString(), fn(v: String) { f.complexity = W::num(v) })
+        }
+
+        fnc render(s: Session) -> Component
+        {
+            const f = s.form
+            var title = "Neues Spiel"
+            if (s.editId > 0) {
+                title = "Spiel bearbeiten"
+            }
+            const numbers = Component::hbox([
+                W::field("Min. Spieler", Component::intField(f.minPlayers, fn(v: Int64) { f.minPlayers = v }).withDomId("bg-f-min")),
+                W::field("Max. Spieler", Component::intField(f.maxPlayers, fn(v: Int64) { f.maxPlayers = v }).withDomId("bg-f-max")),
+                W::field("Optimal von (0 = keine Angabe)", Component::intField(f.optMin, fn(v: Int64) { f.optMin = v }).withDomId("bg-f-optmin")),
+                W::field("Optimal bis", Component::intField(f.optMax, fn(v: Int64) { f.optMax = v }).withDomId("bg-f-optmax")),
+                W::field("Spieldauer (Min.)", Component::intField(f.playTime, fn(v: Int64) { f.playTime = v }).withDomId("bg-f-time")),
+                W::field("Mindestalter", Component::intField(f.minAge, fn(v: Int64) { f.minAge = v }).withDomId("bg-f-age")),
+                W::field("Schwierigkeitsgrad", GameFormPage::complexityChoice(f))
+            ]).withDomId("bg-formgrid-numbers")
+            const texts = Component::hbox([
+                W::field("Titel *", Component::textField(f.title, fn(v: String) { f.title = v }).withDomId("bg-f-title")),
+                W::field("Kategorie *", Component::comboBox(GameService::categories(), f.category, fn(v: String) { f.category = v }).withDomId("bg-f-category")),
+                W::field("Cover-URL (optional)", Component::textField(f.coverUrl, fn(v: String) { f.coverUrl = v }).withDomId("bg-f-cover")),
+                W::field("BoardGameGeek-Link (optional)", Component::textField(f.bggUrl, fn(v: String) { f.bggUrl = v }).withDomId("bg-f-bgg"))
+            ]).withDomId("bg-formgrid-texts")
+            return Component::vbox([
+                W::pageHead(title, []),
+                W::panel("", Component::vbox([
+                    texts,
+                    W::field("Beschreibung", Component::textArea(f.description, fn(v: String) { f.description = v }).withDomId("bg-f-description")),
+                    numbers,
+                    W::field("Besitzer", W::playerChecks(PlayerService::list(), f.owners, fn(ids: List<Int64>) { f.owners = ids })),
+                    W::muted("Ein Coverbild kannst du nach dem Speichern auf der Seite des Spiels hochladen."),
+                    W::actions([
+                        W::btn("Speichern", fn(v: String) { GameFormPage::save(s) }).withDomId("bg-submit-game"),
+                        W::btn2("Abbrechen", fn(v: String) { GameFormPage::cancel(s) })
+                    ])
+                ]).withStyle("gap:1rem;"))
+            ]).withStyle("gap:1rem;")
+        }
+    }
+}

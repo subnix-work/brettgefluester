@@ -1,0 +1,305 @@
+namespace recommend
+{
+    // Suggests games for a group. Pure logic without database access, so it can be tested in isolation.
+    //
+    // Scoring (0..1000) favours games that everybody likes over games with a high average only:
+    //   35 % lowest rating in the group      (nobody should be bored)
+    //   30 % average rating of the group
+    //   15 % share of members rating it >= 4 (how many really look forward to it)
+    //   15 % player count fit                (optimal count > allowed count)
+    //    5 % somebody in the group owns it
+    // Members who have not rated a game count as neutral (3 stars): unrated is not bad.
+    // A 1-star rating ("spiele ich nicht gerne") halves the score, missing ratings lower it slightly.
+    class Recommender
+    {
+        fnc recommend(games: List<RecGame>, members: List<RecMember>, ratings: List<RecRating>, options: RecOptions) -> List<Recommendation>
+        {
+            const byKey: Map<String, Int64> = Recommender::indexRatings(ratings)
+            var result: List<Recommendation> = []
+            if (members.len() == 0) {
+                return result
+            }
+            for game in games {
+                if (Recommender::exclusionReason(game, members, options) == "") {
+                    result.push(Recommender::evaluate(game, members, byKey, options))
+                }
+            }
+            return Recommender::sorted(result)
+        }
+
+        // Why a game is not suggested for this group ("" = it is a candidate).
+        fnc exclusionReason(game: RecGame, members: List<RecMember>, options: RecOptions) -> String
+        {
+            const n = members.len()
+            if (!options.ignorePlayerCount && n < game.minPlayers) {
+                return "Braucht mindestens " + game.minPlayers.toString() + " Spieler"
+            }
+            if (!options.ignorePlayerCount && n > game.maxPlayers) {
+                return "Höchstens " + game.maxPlayers.toString() + " Spieler"
+            }
+            if (options.onlyOwned && !Recommender::ownedByGroup(game, members)) {
+                return "Niemand aus der Gruppe besitzt das Spiel"
+            }
+            if (options.maxDuration > 0 && game.playTime > options.maxDuration) {
+                return "Dauert " + game.playTime.toString() + " Min."
+            }
+            return ""
+        }
+
+        fnc indexRatings(ratings: List<RecRating>) -> Map<String, Int64>
+        {
+            const byKey: Map<String, Int64> = Map::new()
+            for r in ratings {
+                byKey.insert(Recommender::key(r.gameId, r.playerId), r.stars)
+            }
+            return byKey
+        }
+
+        fnc key(gameId: Int64, playerId: Int64) -> String
+        {
+            return gameId.toString() + ":" + playerId.toString()
+        }
+
+        fnc ownedByGroup(game: RecGame, members: List<RecMember>) -> Bool
+        {
+            return Recommender::ownerNames(game, members).len() > 0
+        }
+
+        fnc ownerNames(game: RecGame, members: List<RecMember>) -> List<String>
+        {
+            var names: List<String> = []
+            for m in members {
+                if (game.owners.contains(m.playerId)) {
+                    names.push(m.name)
+                }
+            }
+            return names
+        }
+
+        fnc taste(game: RecGame, members: List<RecMember>, byKey: Map<String, Int64>) -> TasteStats
+        {
+            const t = new TasteStats()
+            t.vetoNames = []
+            t.unratedNames = []
+            t.minName = ""
+            for m in members {
+                const k = Recommender::key(game.id, m.playerId)
+                if (byKey.contains(k)) {
+                    Recommender::addRating(t, byKey.get(k), m.name)
+                } else {
+                    t.unrated = t.unrated + 1
+                    t.unratedNames.push(m.name)
+                }
+            }
+            return t
+        }
+
+        fnc addRating(t: TasteStats, stars: Int64, name: String) -> Nothing
+        {
+            t.sum = t.sum + stars
+            t.rated = t.rated + 1
+            if (t.minStars == 0 || stars < t.minStars) {
+                t.minStars = stars
+                t.minName = name
+            }
+            if (stars >= 4) {
+                t.likes = t.likes + 1
+            }
+            if (stars == 1) {
+                t.vetoNames.push(name)
+            }
+        }
+
+        // Maps 1..5 stars (in thousandths of a star) onto 0..1000.
+        fnc norm(starsMilli: Int64) -> Int64
+        {
+            return (starsMilli - 1000) / 4
+        }
+
+        fnc isOptimal(game: RecGame, n: Int64) -> Bool
+        {
+            return game.optMin > 0 && n >= game.optMin && n <= game.optMax
+        }
+
+        fnc fitScore(game: RecGame, n: Int64, options: RecOptions) -> Int64
+        {
+            if (options.ignorePlayerCount || game.optMin == 0) {
+                return 750
+            }
+            if (Recommender::isOptimal(game, n)) {
+                return 1000
+            }
+            return 550
+        }
+
+        // Lowest rating in the group, unrated members counting as a neutral 3.
+        fnc lowestMilli(t: TasteStats) -> Int64
+        {
+            if (t.rated == 0) {
+                return 3000
+            }
+            if (t.unrated > 0 && t.minStars > 3) {
+                return 3000
+            }
+            return t.minStars * 1000
+        }
+
+        fnc score(t: TasteStats, n: Int64, fit: Int64, owned: Bool) -> Int64
+        {
+            // unrated members count as neutral 3 stars
+            const avgMilli = (t.sum + 3 * t.unrated) * 1000 / n
+            const minMilli = Recommender::lowestMilli(t)
+            const likeShare = t.likes * 1000 / n
+            var ownedPart: Int64 = 0
+            if (owned) {
+                ownedPart = 1000
+            }
+            var s = (35 * Recommender::norm(minMilli) + 30 * Recommender::norm(avgMilli) + 15 * likeShare + 15 * fit + 5 * ownedPart) / 100
+            if (t.vetoNames.len() > 0) {
+                s = s / 2
+            }
+            return s * (850 + 150 * t.rated / n) / 1000
+        }
+
+        fnc evaluate(game: RecGame, members: List<RecMember>, byKey: Map<String, Int64>, options: RecOptions) -> Recommendation
+        {
+            const n = members.len()
+            const t = Recommender::taste(game, members, byKey)
+            const owners = Recommender::ownerNames(game, members)
+            const rec = new Recommendation()
+            rec.gameId = game.id
+            rec.title = game.title
+            rec.ratedCount = t.rated
+            rec.unratedCount = t.unrated
+            rec.minStars = t.minStars
+            rec.avg10 = -1
+            if (t.rated > 0) {
+                rec.avg10 = (t.sum * 20 + t.rated) / (2 * t.rated)
+            }
+            rec.owned = owners.len() > 0
+            rec.optimal = !options.ignorePlayerCount && Recommender::isOptimal(game, n)
+            rec.score = Recommender::score(t, n, Recommender::fitScore(game, n, options), rec.owned)
+            rec.reasons = []
+            rec.warnings = []
+            Recommender::explainPlayers(rec, game, n, options)
+            Recommender::explainTaste(rec, t, n)
+            Recommender::explainOwners(rec, owners)
+            Recommender::explainDuration(rec, game, options)
+            return rec
+        }
+
+        fnc range(a: Int64, b: Int64) -> String
+        {
+            if (a == b) {
+                return a.toString()
+            }
+            return a.toString() + "–" + b.toString()
+        }
+
+        fnc explainPlayers(rec: Recommendation, game: RecGame, n: Int64, options: RecOptions) -> Nothing
+        {
+            if (options.ignorePlayerCount) {
+                return
+            }
+            var line = "Passt für " + n.toString() + " Spieler (" + Recommender::range(game.minPlayers, game.maxPlayers) + " möglich)"
+            if (rec.optimal) {
+                line = line + ", optimal laut Angabe"
+            }
+            rec.reasons.push(line)
+            if (game.optMin > 0 && !rec.optimal) {
+                rec.warnings.push("Am besten mit " + Recommender::range(game.optMin, game.optMax) + " Spielern")
+            }
+        }
+
+        fnc explainTaste(rec: Recommendation, t: TasteStats, n: Int64) -> Nothing
+        {
+            if (t.rated == 0) {
+                rec.reasons.push("Noch von niemandem aus der Gruppe bewertet – neutral gewertet")
+                return
+            }
+            rec.reasons.push("Ø " + Recommender::stars10(rec.avg10) + " ★ aus " + t.rated.toString() + " von " + n.toString() + " Bewertungen")
+            if (t.minStars >= 4) {
+                rec.reasons.push("Gefällt allen, die es bewertet haben (niedrigste Bewertung " + t.minStars.toString() + " ★)")
+            } else {
+                rec.reasons.push("Niedrigste Bewertung: " + t.minStars.toString() + " ★ (" + t.minName + ")")
+            }
+            if (t.vetoNames.len() > 0) {
+                rec.warnings.push(Recommender::join(t.vetoNames) + " spielt es nicht gerne (1 ★) – Wertung halbiert")
+            }
+            if (t.unrated > 0) {
+                rec.warnings.push("Noch nicht bewertet von " + Recommender::join(t.unratedNames) + " (neutral gezählt)")
+            }
+        }
+
+        fnc explainOwners(rec: Recommendation, owners: List<String>) -> Nothing
+        {
+            if (owners.len() > 0) {
+                rec.reasons.push("Im Besitz von " + Recommender::join(owners))
+            } else {
+                rec.warnings.push("Niemand aus der Gruppe besitzt das Spiel")
+            }
+        }
+
+        fnc explainDuration(rec: Recommendation, game: RecGame, options: RecOptions) -> Nothing
+        {
+            if (options.maxDuration > 0 && game.playTime > 0) {
+                rec.reasons.push("Spieldauer " + game.playTime.toString() + " Min. – passt in " + options.maxDuration.toString() + " Min.")
+            }
+        }
+
+        // 43 -> "4,3"
+        fnc stars10(v: Int64) -> String
+        {
+            return (v / 10).toString() + "," + (v % 10).toString()
+        }
+
+        fnc join(names: List<String>) -> String
+        {
+            var out = ""
+            for name in names {
+                if (out.len() > 0) {
+                    out = out + ", "
+                }
+                out = out + name
+            }
+            return out
+        }
+
+        // true when a should be listed before b
+        fnc before(a: Recommendation, b: Recommendation) -> Bool
+        {
+            if (a.score != b.score) {
+                return a.score > b.score
+            }
+            if (a.minStars != b.minStars) {
+                return a.minStars > b.minStars
+            }
+            if (a.avg10 != b.avg10) {
+                return a.avg10 > b.avg10
+            }
+            return a.title.toLowerCase() < b.title.toLowerCase()
+        }
+
+        // Stable insertion sort; collections here hold at most a few hundred games.
+        fnc sorted(items: List<Recommendation>) -> List<Recommendation>
+        {
+            var out: List<Recommendation> = []
+            for item in items {
+                var next: List<Recommendation> = []
+                var placed = false
+                for existing in out {
+                    if (!placed && Recommender::before(item, existing)) {
+                        next.push(item)
+                        placed = true
+                    }
+                    next.push(existing)
+                }
+                if (!placed) {
+                    next.push(item)
+                }
+                out = next
+            }
+            return out
+        }
+    }
+}

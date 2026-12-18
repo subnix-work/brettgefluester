@@ -1,0 +1,17 @@
+import tinox.core.db
+
+namespace domain
+{
+    @Entity
+    @Table("app_user")
+    class AppUser
+    {
+        @Id @GeneratedValue var id: Int64
+        @Column("username") var username: String
+        @Column("password_hash") var passwordHash: String
+        @Column("salt") var salt: String
+        @Column("role") var role: String
+        @Column("active") var active: Bool
+        @Column("created_at") var createdAt: Int64
+    }
+}

@@ -1,0 +1,33 @@
+namespace service
+{
+    // Search, filter and sort settings of the game list.
+    class GameQuery
+    {
+        var search: String
+        // "" = all categories
+        var category: String
+        // 0 = any number of players
+        var players: Int64
+        // 0 = any play time
+        var maxDuration: Int64
+        // 0 = any complexity
+        var complexity: Int64
+        // 0 = any owner
+        var ownerId: Int64
+        // title | rating | newest | duration | complexity
+        var sort: String
+
+        fnc all() -> GameQuery
+        {
+            const q = new GameQuery()
+            q.search = ""
+            q.category = ""
+            q.players = 0
+            q.maxDuration = 0
+            q.complexity = 0
+            q.ownerId = 0
+            q.sort = "title"
+            return q
+        }
+    }
+}

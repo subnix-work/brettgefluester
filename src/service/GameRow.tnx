@@ -1,0 +1,18 @@
+import domain
+
+namespace service
+{
+    // A game with its rating summary and owners, for lists and cards.
+    class GameRow
+    {
+        var game: Game
+        // tenths of a star, -1 = not rated yet
+        var avg10: Int64
+        var ratingCount: Int64
+        var owners: List<String>
+        var ownerIds: List<Int64>
+        // rating of the viewer's own player, 0 = none
+        var myStars: Int64
+        var imageUrl: String
+    }
+}

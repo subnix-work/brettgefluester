@@ -1,0 +1,188 @@
+import tinox.core.ui
+import service
+import domain
+
+namespace ui
+{
+    class GameDetailPage
+    {
+        fnc show(s: Session, id: Int64) -> Nothing
+        {
+            GameService::find(id)
+            s.gameId = id
+            s.ratePlayerId = s.actor.playerId
+            Router::go(s, "game", "/spiele/" + id.toString())
+        }
+
+        fnc render(s: Session) -> Component
+        {
+            const r = Catalog::row1(s.gameId, s.actor.playerId, s.mediaKey)
+            const g = r.game
+            var head: List<Component> = [W::btn2("Bearbeiten", fn(v: String) { Router::open(s, "/spiele/" + g.id.toString() + "/bearbeiten") })]
+            if (s.actor.isAdmin()) {
+                head.push(W::danger("Löschen", fn(v: String) { Confirm::ask(s, "Soll „" + g.title + "“ mit allen Bewertungen gelöscht werden?", "deleteGame", g.id) }))
+            }
+            return Component::vbox([
+                W::crumbs(s, "Spiele", "/spiele", g.title),
+                W::pageHead(g.title, head),
+                Component::hbox([GameDetailPage::coverColumn(s, r), GameDetailPage::facts(s, r)]).withDomId("bg-detail"),
+                Component::hbox([GameDetailPage::ratingPanel(s, r), GameDetailPage::ratingsList(s, r)]).withDomId("bg-cols")
+            ]).withStyle("gap:1rem;")
+        }
+
+        fnc coverColumn(s: Session, r: GameRow) -> Component
+        {
+            const id = r.game.id
+            var items: List<Component> = [W::cover(r.game.title, r.imageUrl, "-detail")]
+            var actions: List<Component> = [W::upload("📷 Cover hochladen", fn(v: String) { GameDetailPage::upload(s, id, v) })]
+            if (Media::gameImageIds().contains(id.toString())) {
+                actions.push(W::small("Bild entfernen", fn(v: String) { GameDetailPage::removeImage(s, id) }).withDomId("bg-btn-secondary-rm"))
+            }
+            items.push(W::actions(actions))
+            return Component::vbox(items)
+        }
+
+        fnc upload(s: Session, gameId: Int64, payload: String) -> Nothing
+        {
+            Media::setGameImage(gameId, payload)
+            s.ok("Das Cover wurde gespeichert.")
+        }
+
+        fnc removeImage(s: Session, gameId: Int64) -> Nothing
+        {
+            Media::removeGameImage(gameId)
+            s.ok("Das hochgeladene Cover wurde entfernt.")
+        }
+
+        fnc fact(label: String, value: String) -> Component
+        {
+            return Component::hbox([Component::label(label).withStyle("min-width:9.5rem;color:var(--tinox-text2);"), Component::label(value).withStyle("font-weight:500;")]).withStyle("flex-wrap:wrap;gap:0.25rem 0.75rem;")
+        }
+
+        fnc facts(s: Session, r: GameRow) -> Component
+        {
+            const g = r.game
+            var opt = "keine Angabe"
+            if (g.optMin > 0) {
+                opt = W::range(g.optMin, g.optMax) + " Spieler"
+            }
+            var owners = "noch niemand"
+            if (r.owners.len() > 0) {
+                owners = W::join(r.owners)
+            }
+            var items: List<Component> = [
+                W::pill(g.category, ""),
+                W::avgStars(r.avg10, r.ratingCount),
+                GameDetailPage::fact("Spieleranzahl", W::range(g.minPlayers, g.maxPlayers) + " Spieler"),
+                GameDetailPage::fact("Optimal", opt),
+                GameDetailPage::fact("Spieldauer", g.playTime.toString() + " Minuten"),
+                GameDetailPage::fact("Mindestalter", g.minAge.toString() + " Jahre"),
+                GameDetailPage::fact("Schwierigkeitsgrad", g.complexity.toString() + " / 5 – " + GameService::complexityName(g.complexity)),
+                GameDetailPage::fact("Besitzer", owners)
+            ]
+            if (g.description.len() > 0) {
+                items.push(Component::label(g.description).withStyle("white-space:pre-wrap;margin-top:0.5rem;"))
+            }
+            if (g.bggUrl.len() > 0) {
+                items.push(W::external("Auf BoardGameGeek ansehen", g.bggUrl))
+            }
+            items.push(GameDetailPage::ownToggle(s, r))
+            return W::panel("", Component::vbox(items).withStyle("gap:0.55rem;"))
+        }
+
+        fnc ownToggle(s: Session, r: GameRow) -> Component
+        {
+            const me = s.actor.playerId
+            if (me == 0) {
+                return Component::none()
+            }
+            const id = r.game.id
+            var label = "Ich besitze dieses Spiel"
+            if (r.ownerIds.contains(me)) {
+                label = "Ich besitze es nicht mehr"
+            }
+            return W::small(label, fn(v: String) { GameService::toggleOwner(id, me) }).withDomId("bg-btn-secondary-own")
+        }
+
+        // Players the viewer may rate for.
+        fnc ratablePlayers(s: Session) -> List<Player>
+        {
+            var out: List<Player> = []
+            for p in PlayerService::list() {
+                if (RatingService::mayRateFor(s.actor, p.id)) {
+                    out.push(p)
+                }
+            }
+            return out
+        }
+
+        fnc rate(s: Session, gameId: Int64, stars: Int64) -> Nothing
+        {
+            if (s.ratePlayerId == 0) {
+                throw "Wähle zuerst, für wen du bewertest"
+            }
+            if (stars == 0) {
+                RatingService::remove(s.actor, s.ratePlayerId, gameId)
+                s.ok("Die Bewertung wurde entfernt.")
+                return
+            }
+            RatingService::rate(s.actor, s.ratePlayerId, gameId, stars)
+            s.ok("Bewertung gespeichert: " + RatingService::label(stars) + ".")
+        }
+
+        fnc ratingPanel(s: Session, r: GameRow) -> Component
+        {
+            const id = r.game.id
+            const players = GameDetailPage::ratablePlayers(s)
+            if (players.len() == 0) {
+                return W::panel("Bewerten", W::empty("Dein Konto ist mit keinem Spieler verknüpft."))
+            }
+            var labels: List<String> = []
+            var ids: List<String> = []
+            for p in players {
+                var label = p.name
+                if (p.id == s.actor.playerId) {
+                    label = p.name + " (ich)"
+                }
+                labels.push(label)
+                ids.push(p.id.toString())
+            }
+            if (!ids.contains(s.ratePlayerId.toString())) {
+                s.ratePlayerId = players[0].id
+            }
+            const current = RatingService::starsOf(s.ratePlayerId, id)
+            return W::panel("Bewerten", Component::vbox([
+                W::field("Bewertung für", W::choice(labels, ids, s.ratePlayerId.toString(), fn(v: String) { s.ratePlayerId = W::num(v) })),
+                W::rateBar(current, fn(n: Int64) { GameDetailPage::rate(s, id, n) }),
+                W::muted("1 ★ spiele ich nicht gerne · 2 ★ eher ungern · 3 ★ gelegentlich · 4 ★ gerne · 5 ★ Lieblingsspiel")
+            ]).withStyle("gap:0.6rem;"))
+        }
+
+        fnc ratingsList(s: Session, r: GameRow) -> Component
+        {
+            const names = PlayerService::names()
+            var items: List<Component> = []
+            var counts: List<Int64> = [0, 0, 0, 0, 0, 0]
+            for rating in RatingService::forGame(r.game.id) {
+                counts[rating.stars] = counts[rating.stars] + 1
+                items.push(Component::hbox([
+                    W::link(s, names.get(rating.playerId.toString()), "/spieler/" + rating.playerId.toString()),
+                    W::muted(RatingService::label(rating.stars)),
+                    W::starsOf(rating.stars)
+                ]).withDomId("bg-row"))
+            }
+            if (items.len() == 0) {
+                return W::panel("Einzelbewertungen", W::empty("Noch keine Bewertungen. Nicht bewertete Spiele zählen in Vorschlägen neutral."))
+            }
+            var dist = ""
+            for i in 1..6 {
+                const stars = 6 - i
+                if (dist.len() > 0) {
+                    dist = dist + " · "
+                }
+                dist = dist + stars.toString() + " ★: " + counts[stars].toString()
+            }
+            return W::panel("Einzelbewertungen", Component::vbox([W::muted(dist), Component::vbox(items).withDomId("bg-list")]))
+        }
+    }
+}

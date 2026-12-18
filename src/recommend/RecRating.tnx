@@ -1,0 +1,9 @@
+namespace recommend
+{
+    class RecRating
+    {
+        var gameId: Int64
+        var playerId: Int64
+        var stars: Int64
+    }
+}

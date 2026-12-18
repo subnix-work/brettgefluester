@@ -1,0 +1,8 @@
+namespace recommend
+{
+    class RecMember
+    {
+        var playerId: Int64
+        var name: String
+    }
+}

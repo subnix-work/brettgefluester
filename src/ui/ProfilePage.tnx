@@ -1,0 +1,56 @@
+import tinox.core.ui
+import service
+
+namespace ui
+{
+    class ProfilePage
+    {
+        fnc changePassword(s: Session) -> Nothing
+        {
+            if (s.newPw != s.newPw2) {
+                throw "Die neuen Passwörter stimmen nicht überein"
+            }
+            UserService::changeOwnPassword(s.actor, s.oldPw, s.newPw)
+            s.oldPw = ""
+            s.newPw = ""
+            s.newPw2 = ""
+            s.ok("Dein Passwort wurde geändert.")
+        }
+
+        fnc render(s: Session) -> Component
+        {
+            var player = W::empty("Dein Konto ist mit keinem Spieler verknüpft. Ein Administrator kann das unter „Benutzer“ einrichten.")
+            if (s.actor.playerId > 0) {
+                const p = PlayerService::find(s.actor.playerId)
+                player = Component::hbox([Component::label("Verknüpfter Spieler:"), W::link(s, p.name, "/spieler/" + p.id.toString())]).withStyle("align-items:center;")
+            }
+            var role = "Benutzer"
+            if (s.actor.isAdmin()) {
+                role = "Administrator"
+            }
+            var lightId = "bg-toggle-off-light"
+            var darkId = "bg-toggle-on-dark"
+            if (s.theme == "light") {
+                lightId = "bg-toggle-on-light"
+                darkId = "bg-toggle-off-dark"
+            }
+            const theme = Component::hbox([
+                Component::button("☀ Hell", fn(v: String) { s.theme = "light" }).withDomId(lightId),
+                Component::button("☾ Dunkel", fn(v: String) { s.theme = "dark" }).withDomId(darkId)
+            ]).withDomId("bg-toggle")
+            const pw = Component::vbox([
+                W::field("Bisheriges Passwort", Component::passwordField(s.oldPw, fn(v: String) { s.oldPw = v }).withDomId("bg-old-pw")),
+                W::field("Neues Passwort (min. 8 Zeichen)", Component::passwordField(s.newPw, fn(v: String) { s.newPw = v }).withDomId("bg-new-pw")),
+                W::field("Neues Passwort wiederholen", Component::passwordField(s.newPw2, fn(v: String) { s.newPw2 = v }).withDomId("bg-new-pw2")),
+                W::actions([W::btn("Passwort ändern", fn(v: String) { ProfilePage::changePassword(s) }).withDomId("bg-submit-pw")])
+            ]).withDomId("bg-form-pw").withStyle("gap:0.9rem;max-width:28rem;")
+            return Component::vbox([
+                W::pageHead("Profil", []),
+                Component::hbox([
+                    W::panel("Konto", Component::vbox([Component::label("Benutzername: " + s.actor.username), Component::label("Rolle: " + role), player, W::field("Farbschema", theme)]).withStyle("gap:0.6rem;")),
+                    W::panel("Passwort ändern", pw)
+                ]).withDomId("bg-cols")
+            ]).withStyle("gap:1rem;")
+        }
+    }
+}

@@ -1,0 +1,262 @@
+import tinox.core.db
+import domain
+
+namespace service
+{
+    // Accounts, roles, login and sessions.
+    class UserService
+    {
+        fnc count() -> Int64
+        {
+            return DB::of(AppUser).count()
+        }
+
+        fnc list() -> List<AppUser>
+        {
+            return DB::of(AppUser).orderBy(u => u.username).limit(10000).list()
+        }
+
+        fnc find(id: Int64) -> AppUser
+        {
+            const u: AppUser = DB::of(AppUser).filter(x => x.id == id).first()
+            if (u.id == 0) {
+                throw "Benutzer nicht gefunden"
+            }
+            return u
+        }
+
+        fnc requireAdmin(actor: Actor) -> Nothing
+        {
+            if (!actor.isAdmin()) {
+                throw "Nur Administratoren dürfen das"
+            }
+        }
+
+        fnc checkRole(role: String) -> String
+        {
+            if (role != "ADMIN" && role != "USER") {
+                throw "Unbekannte Rolle"
+            }
+            return role
+        }
+
+        // Creates an account without permission check (first administrator, tests).
+        fnc createUnchecked(username: String, password: String, role: String) -> AppUser
+        {
+            const name = Check::username(username)
+            Check::password(password)
+            if (DB::of(AppUser).filter(u => u.username == name).count() > 0) {
+                throw "Der Benutzername ist schon vergeben"
+            }
+            const user = new AppUser()
+            user.username = name
+            user.salt = Passwords::randomHex(16)
+            user.passwordHash = Passwords::hash(password, user.salt)
+            user.role = UserService::checkRole(role)
+            user.active = true
+            user.createdAt = now()
+            return DB::of(AppUser).save(user)
+        }
+
+        fnc create(actor: Actor, username: String, password: String, role: String, playerId: Int64) -> AppUser
+        {
+            UserService::requireAdmin(actor)
+            const user = UserService::createUnchecked(username, password, role)
+            if (playerId > 0) {
+                UserService::linkPlayer(actor, user.id, playerId)
+            }
+            return user
+        }
+
+        fnc activeAdmins() -> Int64
+        {
+            return DB::of(AppUser).filter(u => u.role == "ADMIN" && u.active == true).count()
+        }
+
+        // Role and active flag; the last active administrator cannot lose either.
+        fnc update(actor: Actor, userId: Int64, role: String, active: Bool) -> AppUser
+        {
+            UserService::requireAdmin(actor)
+            const user = UserService::find(userId)
+            const newRole = UserService::checkRole(role)
+            const losesAdmin = user.role == "ADMIN" && user.active && (newRole != "ADMIN" || !active)
+            if (losesAdmin && UserService::activeAdmins() <= 1) {
+                throw "Der letzte aktive Administrator kann nicht herabgestuft oder gesperrt werden"
+            }
+            user.role = newRole
+            user.active = active
+            const saved: AppUser = DB::of(AppUser).save(user)
+            if (!active) {
+                UserService::dropSessions(userId)
+            }
+            return saved
+        }
+
+        fnc setPassword(actor: Actor, userId: Int64, password: String) -> Nothing
+        {
+            UserService::requireAdmin(actor)
+            UserService::storePassword(UserService::find(userId), password)
+            UserService::dropSessions(userId)
+        }
+
+        fnc changeOwnPassword(actor: Actor, oldPassword: String, newPassword: String) -> Nothing
+        {
+            const user = UserService::find(actor.userId)
+            if (!Passwords::verify(oldPassword, user.salt, user.passwordHash)) {
+                throw "Das bisherige Passwort stimmt nicht"
+            }
+            UserService::storePassword(user, newPassword)
+        }
+
+        fnc storePassword(user: AppUser, password: String) -> Nothing
+        {
+            Check::password(password)
+            user.salt = Passwords::randomHex(16)
+            user.passwordHash = Passwords::hash(password, user.salt)
+            DB::of(AppUser).save(user)
+        }
+
+        fnc delete(actor: Actor, userId: Int64) -> Nothing
+        {
+            UserService::requireAdmin(actor)
+            if (actor.userId == userId) {
+                throw "Das eigene Konto kann nicht gelöscht werden"
+            }
+            const user = UserService::find(userId)
+            if (user.role == "ADMIN" && user.active && UserService::activeAdmins() <= 1) {
+                throw "Der letzte aktive Administrator kann nicht gelöscht werden"
+            }
+            DB::of(AppUser).delete(user)
+        }
+
+        // Links an account with a player (0 = remove the link). A player belongs to at most one account.
+        fnc linkPlayer(actor: Actor, userId: Int64, playerId: Int64) -> Nothing
+        {
+            UserService::requireAdmin(actor)
+            UserService::find(userId)
+            for old in DB::of(UserPlayer).filter(x => x.userId == userId).limit(10).list() {
+                DB::of(UserPlayer).delete(old)
+            }
+            if (playerId == 0) {
+                return
+            }
+            PlayerService::find(playerId)
+            if (DB::of(UserPlayer).filter(x => x.playerId == playerId).count() > 0) {
+                throw "Der Spieler ist schon mit einem anderen Konto verknüpft"
+            }
+            const link = new UserPlayer()
+            link.userId = userId
+            link.playerId = playerId
+            DB::of(UserPlayer).save(link)
+        }
+
+        fnc playerOf(userId: Int64) -> Int64
+        {
+            const link: UserPlayer = DB::of(UserPlayer).filter(x => x.userId == userId).first()
+            return link.playerId
+        }
+
+        fnc userOfPlayer(playerId: Int64) -> Int64
+        {
+            const link: UserPlayer = DB::of(UserPlayer).filter(x => x.playerId == playerId).first()
+            return link.userId
+        }
+
+        fnc actorFor(user: AppUser) -> Actor
+        {
+            const a = new Actor()
+            a.userId = user.id
+            a.username = user.username
+            a.role = user.role
+            a.playerId = UserService::playerOf(user.id)
+            return a
+        }
+
+        // The same message for an unknown name, a wrong password and a locked account.
+        fnc login(username: String, password: String) -> AppUser
+        {
+            const name = username.trim().toLowerCase()
+            const user: AppUser = DB::of(AppUser).filter(u => u.username == name).first()
+            if (user.id == 0 || !user.active || !Passwords::verify(password, user.salt, user.passwordHash)) {
+                throw "Benutzername oder Passwort ist falsch"
+            }
+            return user
+        }
+
+        // Returns the token for the browser; only its hash is stored.
+        fnc createSession(user: AppUser) -> String
+        {
+            const token = Passwords::randomHex(32)
+            const s = new UserSession()
+            s.tokenHash = Passwords::tokenHash(token)
+            s.userId = user.id
+            s.createdAt = now()
+            s.expiresAt = now() + Config::sessionDays() * 86400000
+            DB::of(UserSession).save(s)
+            return token
+        }
+
+        // The active user of a session token, or a user with id 0.
+        fnc userForToken(token: String) -> AppUser
+        {
+            const none = new AppUser()
+            if (token.len() != 64 || !UserService::isHex(token)) {
+                return none
+            }
+            const hash = Passwords::tokenHash(token)
+            const s: UserSession = DB::of(UserSession).filter(x => x.tokenHash == hash).first()
+            if (s.id == 0 || s.expiresAt < now()) {
+                return none
+            }
+            const user: AppUser = DB::of(AppUser).filter(u => u.id == s.userId).first()
+            if (user.id == 0 || !user.active) {
+                return none
+            }
+            return user
+        }
+
+        fnc isHex(s: String) -> Bool
+        {
+            const hex = "0123456789abcdef"
+            for i in 0..s.len() {
+                if (!hex.contains(s.substring(i, i + 1))) {
+                    return false
+                }
+            }
+            return true
+        }
+
+        fnc logout(token: String) -> Nothing
+        {
+            const hash = Passwords::tokenHash(token)
+            for s in DB::of(UserSession).filter(x => x.tokenHash == hash).limit(10).list() {
+                DB::of(UserSession).delete(s)
+            }
+        }
+
+        fnc dropSessions(userId: Int64) -> Nothing
+        {
+            DB::raw("DELETE FROM user_session WHERE user_id = $1", [userId.toString()])
+        }
+
+        fnc purgeExpiredSessions() -> Nothing
+        {
+            DB::raw("DELETE FROM user_session WHERE expires_at < $1", [now().toString()])
+        }
+
+        // Creates the administrator from BG_ADMIN_USERNAME / BG_ADMIN_PASSWORD when no administrator exists yet.
+        fnc bootstrapAdmin() -> String
+        {
+            const name = Config::adminUsername()
+            const password = Config::adminPassword()
+            if (name.len() == 0 || password.len() == 0) {
+                return ""
+            }
+            if (DB::of(AppUser).filter(u => u.role == "ADMIN").count() > 0) {
+                return ""
+            }
+            const user = UserService::createUnchecked(name, password, "ADMIN")
+            return user.username
+        }
+    }
+}

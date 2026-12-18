@@ -1,0 +1,14 @@
+import tinox.core.db
+
+namespace domain
+{
+    @Entity
+    @Table("play_group")
+    class PlayGroup
+    {
+        @Id @GeneratedValue var id: Int64
+        @Column("name") var name: String
+        @Column("kind") var kind: String
+        @Column("created_at") var createdAt: Int64
+    }
+}

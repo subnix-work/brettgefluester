@@ -1,0 +1,96 @@
+import tinox.core.ui
+import service
+
+namespace ui
+{
+    // Game cards and the table view.
+    class GameCards
+    {
+        fnc meta(r: GameRow) -> Component
+        {
+            const g = r.game
+            return Component::hbox([
+                Component::label("👥 " + W::range(g.minPlayers, g.maxPlayers)).withTooltip("Spieleranzahl"),
+                Component::label("⏱ " + g.playTime.toString() + " Min.").withTooltip("Spieldauer"),
+                Component::label("🧩 " + GameService::complexityName(g.complexity)).withTooltip("Schwierigkeitsgrad"),
+                Component::label(g.minAge.toString() + "+").withTooltip("Mindestalter")
+            ]).withDomId("bg-meta")
+        }
+
+        fnc card(s: Session, r: GameRow) -> Component
+        {
+            const g = r.game
+            const path = "/spiele/" + g.id.toString()
+            var body: List<Component> = [
+                W::link(s, g.title, path),
+                W::avgStars(r.avg10, r.ratingCount),
+                GameCards::meta(r)
+            ]
+            var pills: List<Component> = [W::pill(g.category, "")]
+            if (r.myStars > 0) {
+                pills.push(W::pill("Du: " + W::starText(r.myStars), "ok"))
+            }
+            body.push(Component::hbox(pills).withStyle("flex-wrap:wrap;gap:0.3rem;"))
+            return Component::vbox([
+                W::cover(g.title, r.imageUrl, "-" + g.id.toString()),
+                Component::vbox(body).withDomId("bg-cbody-" + g.id.toString())
+            ]).withDomId("bg-card-" + g.id.toString())
+        }
+
+        fnc grid(s: Session, rows: List<GameRow>, emptyText: String) -> Component
+        {
+            if (rows.len() == 0) {
+                return W::empty(emptyText)
+            }
+            var cards: List<Component> = []
+            for r in rows {
+                cards.push(GameCards::card(s, r))
+            }
+            return Component::hbox(cards).withDomId("bg-grid")
+        }
+
+        fnc optimal(r: GameRow) -> String
+        {
+            if (r.game.optMin == 0) {
+                return "–"
+            }
+            return W::range(r.game.optMin, r.game.optMax)
+        }
+
+        fnc rating(r: GameRow) -> String
+        {
+            if (r.avg10 < 0) {
+                return "–"
+            }
+            return W::stars10(r.avg10) + " ★ (" + r.ratingCount.toString() + ")"
+        }
+
+        fnc table(s: Session, rows: List<GameRow>) -> Component
+        {
+            if (rows.len() == 0) {
+                return W::empty("Keine Spiele gefunden.")
+            }
+            var columns: List<GridColumn<GameRow>> = []
+            columns.push(GridColumn::ofComponent("Titel", fn(r: GameRow) { return W::link(s, r.game.title, "/spiele/" + r.game.id.toString()) }))
+            columns.push(GridColumn::of("Kategorie", fn(r: GameRow) { return r.game.category }))
+            columns.push(GridColumn::of("Spieler", fn(r: GameRow) { return W::range(r.game.minPlayers, r.game.maxPlayers) }))
+            columns.push(GridColumn::of("Optimal", fn(r: GameRow) { return GameCards::optimal(r) }))
+            columns.push(GridColumn::of("Dauer", fn(r: GameRow) { return r.game.playTime.toString() + " Min." }))
+            columns.push(GridColumn::of("Alter", fn(r: GameRow) { return r.game.minAge.toString() + "+" }))
+            columns.push(GridColumn::of("Schwierigkeit", fn(r: GameRow) { return GameService::complexityName(r.game.complexity) }))
+            columns.push(GridColumn::of("Bewertung", fn(r: GameRow) { return GameCards::rating(r) }))
+            columns.push(GridColumn::of("Besitzer", fn(r: GameRow) { return W::join(r.owners) }))
+            return Component::vbox([DataGrid::of(rows, columns)]).withDomId("bg-tablewrap")
+        }
+
+        // Compact list entry: title link and rating.
+        fnc line(s: Session, r: GameRow, right: Component) -> Component
+        {
+            return Component::hbox([
+                W::cover(r.game.title, r.imageUrl, "-mini").withStyle("width:56px;height:42px;aspect-ratio:auto;border-radius:8px;font-size:1.1rem;"),
+                Component::vbox([W::link(s, r.game.title, "/spiele/" + r.game.id.toString()), W::muted(r.game.category + " · " + W::range(r.game.minPlayers, r.game.maxPlayers) + " Spieler · " + r.game.playTime.toString() + " Min.")]).withStyle("gap:0;"),
+                right
+            ]).withDomId("bg-row")
+        }
+    }
+}

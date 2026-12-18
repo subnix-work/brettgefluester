@@ -1,0 +1,121 @@
+import tinox.core.db
+import domain
+
+namespace service
+{
+    // Fixed groups ("FEST") and spontaneous groups ("SPONTAN") of players.
+    class GroupService
+    {
+        fnc list() -> List<PlayGroup>
+        {
+            return DB::of(PlayGroup).orderBy(g => g.name).limit(10000).list()
+        }
+
+        fnc count() -> Int64
+        {
+            return DB::of(PlayGroup).count()
+        }
+
+        fnc find(id: Int64) -> PlayGroup
+        {
+            const g: PlayGroup = DB::of(PlayGroup).filter(x => x.id == id).first()
+            if (g.id == 0) {
+                throw "Gruppe nicht gefunden"
+            }
+            return g
+        }
+
+        fnc kindName(kind: String) -> String
+        {
+            if (kind == "SPONTAN") {
+                return "Spontan"
+            }
+            return "Fest"
+        }
+
+        fnc checkKind(kind: String) -> String
+        {
+            if (kind != "FEST" && kind != "SPONTAN") {
+                throw "Unbekannte Gruppenart"
+            }
+            return kind
+        }
+
+        fnc save(id: Int64, name: String, kind: String, members: List<Int64>) -> PlayGroup
+        {
+            const clean = Check::name(name, "Gruppenname", 100)
+            for other in GroupService::list() {
+                if (other.id != id && other.name.toLowerCase() == clean.toLowerCase()) {
+                    throw "Es gibt schon eine Gruppe mit diesem Namen"
+                }
+            }
+            var g = new PlayGroup()
+            if (id > 0) {
+                g = GroupService::find(id)
+            } else {
+                g.createdAt = now()
+            }
+            g.name = clean
+            g.kind = GroupService::checkKind(kind)
+            const saved: PlayGroup = DB::of(PlayGroup).save(g)
+            GroupService::setMembers(saved.id, members)
+            return saved
+        }
+
+        fnc setMembers(groupId: Int64, members: List<Int64>) -> Nothing
+        {
+            for p in members {
+                PlayerService::find(p)
+            }
+            DB::raw("DELETE FROM group_member WHERE group_id = $1", [groupId.toString()])
+            var done: List<Int64> = []
+            for p in members {
+                if (!done.contains(p)) {
+                    const m = new GroupMember()
+                    m.groupId = groupId
+                    m.playerId = p
+                    DB::of(GroupMember).save(m)
+                    done.push(p)
+                }
+            }
+        }
+
+        fnc addMember(groupId: Int64, playerId: Int64) -> Nothing
+        {
+            var ids = GroupService::memberIds(groupId)
+            ids.push(playerId)
+            GroupService::setMembers(groupId, ids)
+        }
+
+        fnc removeMember(groupId: Int64, playerId: Int64) -> Nothing
+        {
+            DB::raw("DELETE FROM group_member WHERE group_id = $1 AND player_id = $2", [groupId.toString(), playerId.toString()])
+        }
+
+        fnc delete(id: Int64) -> Nothing
+        {
+            DB::of(PlayGroup).delete(GroupService::find(id))
+        }
+
+        fnc memberIds(groupId: Int64) -> List<Int64>
+        {
+            var ids: List<Int64> = []
+            for m in DB::of(GroupMember).filter(x => x.groupId == groupId).limit(10000).list() {
+                ids.push(m.playerId)
+            }
+            return ids
+        }
+
+        fnc members(groupId: Int64) -> List<Player>
+        {
+            const ids = GroupService::memberIds(groupId)
+            var out: List<Player> = []
+            for p in PlayerService::list() {
+                if (ids.contains(p.id)) {
+                    out.push(p)
+                }
+            }
+            return out
+        }
+    }
+}

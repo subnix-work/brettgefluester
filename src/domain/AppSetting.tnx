@@ -1,0 +1,13 @@
+import tinox.core.db
+
+namespace domain
+{
+    @Entity
+    @Table("app_setting")
+    class AppSetting
+    {
+        @Id @GeneratedValue var id: Int64
+        @Column("name") var name: String
+        @Column("value") var value: String
+    }
+}

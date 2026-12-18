@@ -1,0 +1,21 @@
+import tinox.core.ui
+
+namespace ui
+{
+    class LoginPage
+    {
+        fnc render(s: Session) -> Component
+        {
+            const form = Component::vbox([
+                W::field("Benutzername", Component::textField(s.loginName, fn(v: String) { s.loginName = v }).withDomId("bg-login-name")),
+                W::field("Passwort", Component::passwordField(s.loginPassword, fn(v: String) { s.loginPassword = v }).withDomId("bg-login-password")),
+                Component::button("Anmelden", fn(v: String) { Auth::login(s) }).withDomId("bg-submit-login")
+            ]).withDomId("bg-form-login").withStyle("gap:0.9rem;")
+            return Component::vbox([
+                Component::heading("🎲 Brettgeflüster", 1),
+                W::muted("Eure gemeinsame Brettspielsammlung – bewerten, Gruppen bilden und das passende Spiel für den Abend finden."),
+                W::panel("Anmelden", form)
+            ]).withDomId("bg-login")
+        }
+    }
+}

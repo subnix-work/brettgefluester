@@ -1,0 +1,159 @@
+import tinox.core.ui
+import service
+
+namespace ui
+{
+    // Frame of every page: header with navigation, notice, page content, confirmation dialog
+    // and the invisible bridge element that hands token, path and theme to the browser.
+    class Layout
+    {
+        fnc render(s: Session) -> Component
+        {
+            var items: List<Component> = []
+            if (s.signedIn()) {
+                items.push(Layout::header(s))
+            }
+            items.push(Layout::notice(s))
+            items.push(Layout::content(s))
+            items.push(Confirm::dialog(s))
+            items.push(Layout::bridge(s))
+            return Component::vbox(items).withStyle("gap:1.25rem;")
+        }
+
+        fnc content(s: Session) -> Component
+        {
+            if (!s.signedIn()) {
+                if (Auth::setupOpen()) {
+                    s.path = "/einrichtung"
+                    return SetupPage::render(s)
+                }
+                if (s.path != "/anmelden") {
+                    s.path = "/anmelden"
+                }
+                return LoginPage::render(s)
+            }
+            return Layout::page(s)
+        }
+
+        @AllowComplexity("one flat dispatch over all pages")
+        fnc page(s: Session) -> Component
+        {
+            if (s.page == "games") { return GamesPage::render(s) }
+            if (s.page == "game") { return GameDetailPage::render(s) }
+            if (s.page == "gameForm") { return GameFormPage::render(s) }
+            if (s.page == "players") { return PlayersPage::render(s) }
+            if (s.page == "player") { return PlayerDetailPage::render(s) }
+            if (s.page == "groups") { return GroupsPage::render(s) }
+            if (s.page == "group") { return GroupsPage::renderGroup(s) }
+            if (s.page == "suggest") { return SuggestPage::render(s) }
+            if (s.page == "users") { return UsersPage::render(s) }
+            if (s.page == "profile") { return ProfilePage::render(s) }
+            Router::go(s, "dashboard", "/")
+            return DashboardPage::render(s)
+        }
+
+        fnc navLink(s: Session, text: String, path: String, section: String) -> Component
+        {
+            // Always set an id: a diff update keeps the old id of an element when the new tree has none.
+            const l = W::link(s, text, path)
+            if (Layout::section(s) == section) {
+                return l.withDomId("bg-nav-active-" + section)
+            }
+            return l.withDomId("bg-nav-" + section)
+        }
+
+        fnc section(s: Session) -> String
+        {
+            if (s.page == "game" || s.page == "gameForm") {
+                return "games"
+            }
+            if (s.page == "player") {
+                return "players"
+            }
+            if (s.page == "group") {
+                return "groups"
+            }
+            return s.page
+        }
+
+        fnc header(s: Session) -> Component
+        {
+            var nav: List<Component> = [
+                Layout::navLink(s, "Übersicht", "/", "dashboard"),
+                Layout::navLink(s, "Spiele", "/spiele", "games"),
+                Layout::navLink(s, "Spieler", "/spieler", "players"),
+                Layout::navLink(s, "Gruppen", "/gruppen", "groups"),
+                Layout::navLink(s, "Vorschläge", "/vorschlaege", "suggest")
+            ]
+            if (s.actor.isAdmin()) {
+                nav.push(Layout::navLink(s, "Benutzer", "/benutzer", "users"))
+            }
+            var themeLabel = "☾ Dunkel"
+            if (s.theme == "dark") {
+                themeLabel = "☀ Hell"
+            }
+            const user = Component::hbox([
+                Layout::navLink(s, "👤 " + s.actor.username, "/profil", "profile"),
+                W::small(themeLabel, fn(v: String) { Layout::toggleTheme(s) }).withDomId("bg-btn-secondary-theme").withTooltip("Farbschema wechseln"),
+                W::small("Abmelden", fn(v: String) { Auth::logout(s) }).withDomId("bg-btn-secondary-logout")
+            ]).withDomId("bg-usernav")
+            const brand = W::link(s, "🎲 Brettgeflüster", "/").withDomId("bg-brand")
+            return Component::hbox([brand, Component::hbox(nav).withDomId("bg-nav"), user]).withDomId("bg-header")
+        }
+
+        fnc toggleTheme(s: Session) -> Nothing
+        {
+            if (s.theme == "dark") {
+                s.theme = "light"
+            } else {
+                s.theme = "dark"
+            }
+        }
+
+        fnc notice(s: Session) -> Component
+        {
+            if (s.notice.len() == 0) {
+                return Component::none()
+            }
+            return Component::notification(s.notice, s.noticeKind)
+        }
+
+        fnc title(s: Session) -> String
+        {
+            const names: Map<String, String> = Map::new()
+            names.insert("dashboard", "Übersicht")
+            names.insert("games", "Spiele")
+            names.insert("game", "Spiel")
+            names.insert("gameForm", "Spiel bearbeiten")
+            names.insert("players", "Spieler")
+            names.insert("player", "Spieler")
+            names.insert("groups", "Gruppen")
+            names.insert("group", "Gruppe")
+            names.insert("suggest", "Spielvorschläge")
+            names.insert("users", "Benutzer")
+            names.insert("profile", "Profil")
+            if (!s.signedIn() || !names.contains(s.page)) {
+                return "Brettgeflüster"
+            }
+            return names.get(s.page) + " · Brettgeflüster"
+        }
+
+        fnc bridge(s: Session) -> Component
+        {
+            const props: Map<String, String> = Map::new()
+            props.insert("path", s.path)
+            props.insert("theme", s.theme)
+            props.insert("store", s.store)
+            props.insert("title", Layout::title(s))
+            return Component::jsComponent("bg-bridge", "", props, fn(v: String) { Layout::bridgeEvent(s, v) })
+        }
+
+        // Back/forward button of the browser.
+        fnc bridgeEvent(s: Session, v: String) -> Nothing
+        {
+            if (v.startsWith("nav:") && s.signedIn()) {
+                Router::open(s, v.substring(4, v.len()))
+            }
+        }
+    }
+}

@@ -1,0 +1,103 @@
+namespace service
+{
+    // Server-side input validation. Every violation throws a German message for the user.
+    class Check
+    {
+        fnc isDigits(s: String) -> Bool
+        {
+            if (s.len() == 0) {
+                return false
+            }
+            const digits = "0123456789"
+            for i in 0..s.len() {
+                if (!digits.contains(s.substring(i, i + 1))) {
+                    return false
+                }
+            }
+            return true
+        }
+
+        // Trimmed text with a length between min and max characters.
+        fnc text(value: String, field: String, min: Int64, max: Int64) -> String
+        {
+            const v = value.trim()
+            if (v.len() < min) {
+                if (min == 1) {
+                    throw field + " darf nicht leer sein"
+                }
+                throw field + " braucht mindestens " + min.toString() + " Zeichen"
+            }
+            if (v.len() > max) {
+                throw field + " darf höchstens " + max.toString() + " Zeichen haben"
+            }
+            return v
+        }
+
+        // Names that appear in selection lists: the UI transports list entries "|"-separated.
+        fnc name(value: String, field: String, max: Int64) -> String
+        {
+            const v = Check::text(value, field, 1, max)
+            if (v.contains("|")) {
+                throw field + " darf kein „|“ enthalten"
+            }
+            return v
+        }
+
+        fnc range(value: Int64, field: String, min: Int64, max: Int64) -> Int64
+        {
+            if (value < min || value > max) {
+                throw field + " muss zwischen " + min.toString() + " und " + max.toString() + " liegen"
+            }
+            return value
+        }
+
+        // Empty, or an http(s) URL without whitespace or quotes.
+        fnc url(value: String, field: String) -> String
+        {
+            const v = Check::text(value, field, 0, 500)
+            if (v.len() == 0) {
+                return ""
+            }
+            if (!v.startsWith("https://") && !v.startsWith("http://")) {
+                throw field + " muss mit http:// oder https:// beginnen"
+            }
+            if (v.contains(" ") || v.contains("\"") || v.contains("'") || v.contains("<") || v.contains(">")) {
+                throw field + " enthält ungültige Zeichen"
+            }
+            return v
+        }
+
+        fnc bggUrl(value: String) -> String
+        {
+            const v = Check::url(value, "BoardGameGeek-Link")
+            if (v.len() > 0 && !v.contains("boardgamegeek.com/")) {
+                throw "Der BoardGameGeek-Link muss auf boardgamegeek.com zeigen"
+            }
+            return v
+        }
+
+        // Login names: 3-50 characters out of letters, digits, '.', '-' and '_'.
+        fnc username(value: String) -> String
+        {
+            const v = Check::text(value, "Benutzername", 3, 50).toLowerCase()
+            const allowed = "abcdefghijklmnopqrstuvwxyz0123456789._-"
+            for i in 0..v.len() {
+                if (!allowed.contains(v.substring(i, i + 1))) {
+                    throw "Benutzername darf nur Buchstaben a-z, Ziffern, '.', '-' und '_' enthalten"
+                }
+            }
+            return v
+        }
+
+        fnc password(value: String) -> String
+        {
+            if (value.len() < 8) {
+                throw "Das Passwort braucht mindestens 8 Zeichen"
+            }
+            if (value.len() > 200) {
+                throw "Das Passwort darf höchstens 200 Zeichen haben"
+            }
+            return value
+        }
+    }
+}

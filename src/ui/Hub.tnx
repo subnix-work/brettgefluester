@@ -1,0 +1,116 @@
+import tinox.core.ui
+import tinox.core.json
+import service
+
+namespace ui
+{
+    // All connected browser tabs. Every WebSocket message runs through here; the class monitor
+    // serialises them, so pages never see concurrent changes of one session.
+    @ApplicationComponent
+    @Synchronized
+    class Hub
+    {
+        private var sessions: Map<String, Session> = @{}
+
+        fn connect(conn: Int64) -> Nothing
+        {
+            this.sessions.insert(conn.toString(), Session::create(conn))
+        }
+
+        fn disconnect(conn: Int64) -> Nothing
+        {
+            this.sessions.remove(conn.toString())
+        }
+
+        fn receive(conn: Int64, msg: String) -> Nothing
+        {
+            if (!this.sessions.contains(conn.toString())) {
+                return
+            }
+            const s: Session = this.sessions[conn.toString()]
+            if (!s.started) {
+                Hub::hello(s, msg)
+                Hub::renderFirst(s)
+                return
+            }
+            Hub::dispatch(s, msg)
+            Hub::renderNext(s)
+        }
+
+        // First frame from static/app.js: {"hello":1,"path":"/spiele/3","token":"...","theme":"dark"}
+        fnc hello(s: Session, msg: String) -> Nothing
+        {
+            s.started = true
+            var path = "/"
+            var token = ""
+            if (msg.startsWith("{")) {
+                const j: JsonValue = Json::parse(msg)
+                path = j.getField("path").getString()
+                token = j.getField("token").getString()
+                if (j.getField("theme").getString() == "dark") {
+                    s.theme = "dark"
+                }
+            }
+            s.path = path
+            Auth::restore(s, token)
+            if (s.signedIn()) {
+                Router::open(s, path)
+            }
+        }
+
+        fnc dispatch(s: Session, msg: String) -> Nothing
+        {
+            if (s.signedIn() && !Auth::stillValid(s)) {
+                Auth::dropSession(s)
+                s.fail("Deine Sitzung ist abgelaufen. Bitte melde dich neu an.")
+                return
+            }
+            try {
+                TinoxUIRuntime::dispatchEvent(s.handlers, msg)
+            } catch (e: String) {
+                s.fail(e)
+            }
+        }
+
+        fnc build(s: Session) -> Component
+        {
+            try {
+                return Layout::render(s)
+            } catch (e: String) {
+                s.fail(e)
+                Router::go(s, "dashboard", "/")
+            }
+            return Layout::render(s)
+        }
+
+        fnc renderFirst(s: Session) -> Nothing
+        {
+            const root = Hub::build(s)
+            const counter: List<Int64> = [0]
+            TinoxUIRuntime::assignIdsOnly(root, counter)
+            s.idCounter = counter[0]
+            const handlers: Map<String, fnc(String) -> Nothing> = Map::new()
+            TinoxUIRuntime::collectHandlers(root, handlers)
+            s.handlers = handlers
+            s.root = root
+            TinoxUIRuntime::sendInit(s.conn, root)
+        }
+
+        // Diff rendering keeps focus and scroll position of unchanged elements.
+        fnc renderNext(s: Session) -> Nothing
+        {
+            const root = Hub::build(s)
+            const counter: List<Int64> = [s.idCounter]
+            var ops: List<TinoxUIPatchOp> = []
+            TinoxUIRuntime::diff(s.root, root, counter, ops)
+            s.idCounter = counter[0]
+            const handlers: Map<String, fnc(String) -> Nothing> = Map::new()
+            TinoxUIRuntime::collectHandlers(root, handlers)
+            s.handlers = handlers
+            s.root = root
+            if (ops.len() > 0) {
+                TinoxUIRuntime::sendPatch(s.conn, ops)
+            }
+        }
+    }
+}

@@ -1,0 +1,46 @@
+# Brettgeflüster – start with:  cp .env.example .env  (set passwords)  &&  docker compose up -d --build
+name: brettgefluester
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-brettgefluester}
+      POSTGRES_USER: ${POSTGRES_USER:-brettgefluester}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt - bitte .env aus .env.example anlegen}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # The database is only reachable inside the compose network.
+
+  app:
+    build: .
+    image: brettgefluester:latest
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-brettgefluester}
+      PGUSER: ${POSTGRES_USER:-brettgefluester}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt - bitte .env aus .env.example anlegen}
+      # The browser opens the UI WebSocket on this port; it must match the published port below.
+      BG_PUBLIC_WS_PORT: ${BG_PUBLIC_WS_PORT:-${BG_WS_PORT:-8088}}
+      BG_ADMIN_USERNAME: ${BG_ADMIN_USERNAME:-}
+      BG_ADMIN_PASSWORD: ${BG_ADMIN_PASSWORD:-}
+      BG_ALLOW_WEB_SETUP: ${BG_ALLOW_WEB_SETUP:-true}
+      BG_SESSION_DAYS: ${BG_SESSION_DAYS:-30}
+    ports:
+      - "${BG_HTTP_PORT:-8080}:8080"
+      - "${BG_WS_PORT:-8088}:8088"
+
+volumes:
+  db-data:

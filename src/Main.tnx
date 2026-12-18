@@ -1,0 +1,20 @@
+import service
+import web
+import ui
+
+// Brettgeflüster: HTTP on 8080 (page shell, scripts, pictures, /health),
+// the Tinox-UI WebSocket on 8088 (ui.UiEndpoint).
+class Main
+{
+    fnc main() -> Int32
+    {
+        const admin = UserService::bootstrapAdmin()
+        if (admin.len() > 0) {
+            println("Administrator angelegt: " + admin)
+        }
+        UserService::purgeExpiredSessions()
+        Media::key()
+        println("Brettgeflüster läuft: HTTP :8080, WebSocket :8088 (öffentlich :" + Config::publicWsPort().toString() + ")")
+        return 0
+    }
+}

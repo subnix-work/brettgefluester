@@ -1,0 +1,88 @@
+import tinox.core.ui
+import tinox.core.db
+import service
+import domain
+
+namespace ui
+{
+    class PlayersPage
+    {
+        fnc add(s: Session) -> Nothing
+        {
+            const p = PlayerService::create(s.newPlayerName)
+            s.newPlayerName = ""
+            s.ok("„" + p.name + "“ wurde angelegt.")
+        }
+
+        fnc imageUrl(s: Session, images: Map<String, Int64>, playerId: Int64) -> String
+        {
+            if (!images.contains(playerId.toString())) {
+                return ""
+            }
+            return Media::url("player", playerId, images.get(playerId.toString()), s.mediaKey)
+        }
+
+        // playerId -> number of rows in a table with a player_id column
+        fnc countBy(table: String) -> Map<String, String>
+        {
+            const m: Map<String, String> = Map::new()
+            var sql = "SELECT player_id, COUNT(*) AS n FROM rating GROUP BY player_id"
+            if (table == "owner") {
+                sql = "SELECT player_id, COUNT(*) AS n FROM game_owner GROUP BY player_id"
+            }
+            for row in DB::raw(sql, []) {
+                m.insert(row["player_id"], row["n"])
+            }
+            return m
+        }
+
+        fnc get(m: Map<String, String>, id: Int64) -> String
+        {
+            if (m.contains(id.toString())) {
+                return m.get(id.toString())
+            }
+            return "0"
+        }
+
+        fnc accounts() -> Map<String, String>
+        {
+            const m: Map<String, String> = Map::new()
+            for row in DB::raw("SELECT up.player_id, u.username FROM user_player up JOIN app_user u ON u.id = up.user_id", []) {
+                m.insert(row["player_id"], row["username"])
+            }
+            return m
+        }
+
+        fnc render(s: Session) -> Component
+        {
+            const images = Media::playerImageIds()
+            const ratings = PlayersPage::countBy("rating")
+            const owned = PlayersPage::countBy("owner")
+            const accounts = PlayersPage::accounts()
+            var rows: List<Component> = []
+            for p in PlayerService::list() {
+                var account = W::pill("ohne Konto", "")
+                if (accounts.contains(p.id.toString())) {
+                    account = W::pill("Konto: " + accounts.get(p.id.toString()), "ok")
+                }
+                rows.push(Component::hbox([
+                    W::avatar(p.name, PlayersPage::imageUrl(s, images, p.id), false),
+                    Component::vbox([W::link(s, p.name, "/spieler/" + p.id.toString()), W::muted(PlayersPage::get(owned, p.id) + " Spiele im Besitz · " + PlayersPage::get(ratings, p.id) + " Bewertungen")]).withStyle("gap:0;"),
+                    account
+                ]).withDomId("bg-row"))
+            }
+            if (rows.len() == 0) {
+                rows.push(W::empty("Noch keine Spieler. Spieler brauchen kein eigenes Benutzerkonto."))
+            }
+            const form = Component::hbox([
+                W::field("Neuer Spieler", Component::textField(s.newPlayerName, fn(v: String) { s.newPlayerName = v }).withDomId("bg-new-player")),
+                W::btn("Hinzufügen", fn(v: String) { PlayersPage::add(s) }).withDomId("bg-submit-player")
+            ]).withDomId("bg-form-player").withStyle("align-items:flex-end;flex-wrap:wrap;")
+            return Component::vbox([
+                W::pageHead("Spieler (" + PlayerService::count().toString() + ")", []),
+                W::panel("", form),
+                W::panel("", Component::vbox(rows).withDomId("bg-list"))
+            ]).withStyle("gap:1rem;")
+        }
+    }
+}

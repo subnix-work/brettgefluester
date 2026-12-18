@@ -1,0 +1,24 @@
+import tinox.core.db
+
+namespace domain
+{
+    @Entity
+    @Table("game")
+    class Game
+    {
+        @Id @GeneratedValue var id: Int64
+        @Column("title") var title: String
+        @Column("description") var description: String
+        @Column("cover_url") var coverUrl: String
+        @Column("min_players") var minPlayers: Int64
+        @Column("max_players") var maxPlayers: Int64
+        @Column("opt_min") var optMin: Int64
+        @Column("opt_max") var optMax: Int64
+        @Column("play_time") var playTime: Int64
+        @Column("min_age") var minAge: Int64
+        @Column("category") var category: String
+        @Column("complexity") var complexity: Int64
+        @Column("bgg_url") var bggUrl: String
+        @Column("created_at") var createdAt: Int64
+    }
+}

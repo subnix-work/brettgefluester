@@ -1,0 +1,15 @@
+import tinox.core.db
+
+namespace domain
+{
+    @Entity
+    @Table("user_session")
+    class UserSession
+    {
+        @Id @GeneratedValue var id: Int64
+        @Column("token_hash") var tokenHash: String
+        @Column("user_id") var userId: Int64
+        @Column("created_at") var createdAt: Int64
+        @Column("expires_at") var expiresAt: Int64
+    }
+}

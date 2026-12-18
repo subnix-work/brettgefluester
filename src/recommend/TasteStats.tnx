@@ -1,0 +1,16 @@
+namespace recommend
+{
+    // Ratings of the group members for one game.
+    class TasteStats
+    {
+        var sum: Int64
+        var rated: Int64
+        var unrated: Int64
+        // lowest given rating, 0 = none
+        var minStars: Int64
+        var minName: String
+        var likes: Int64
+        var vetoNames: List<String>
+        var unratedNames: List<String>
+    }
+}

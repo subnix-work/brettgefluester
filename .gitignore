@@ -1,0 +1,23 @@
+# build output
+/brettgefluester
+*.ll
+*.config.json
+.tinox/
+.tinox_*
+.*.tinox-build/
+
+# local configuration and data – never commit
+.env
+*.env.local
+data/
+backups/
+*.sql
+*.sql.gz
+*.dump
+
+# editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+node_modules/

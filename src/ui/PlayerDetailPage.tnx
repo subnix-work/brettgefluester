@@ -1,0 +1,119 @@
+import tinox.core.ui
+import service
+import domain
+
+namespace ui
+{
+    class PlayerDetailPage
+    {
+        fnc show(s: Session, id: Int64) -> Nothing
+        {
+            const p = PlayerService::find(id)
+            s.playerId = id
+            s.renameValue = p.name
+            Router::go(s, "player", "/spieler/" + id.toString())
+        }
+
+        fnc rename(s: Session) -> Nothing
+        {
+            const p = PlayerService::rename(s.playerId, s.renameValue)
+            s.ok("Gespeichert: " + p.name)
+        }
+
+        fnc upload(s: Session, payload: String) -> Nothing
+        {
+            Media::setPlayerImage(s.playerId, payload)
+            s.ok("Das Profilbild wurde gespeichert.")
+        }
+
+        fnc rate(s: Session, gameId: Int64, stars: Int64) -> Nothing
+        {
+            if (stars == 0) {
+                RatingService::remove(s.actor, s.playerId, gameId)
+                return
+            }
+            RatingService::rate(s.actor, s.playerId, gameId, stars)
+        }
+
+        fnc render(s: Session) -> Component
+        {
+            const p = PlayerService::find(s.playerId)
+            const images = Media::playerImageIds()
+            const url = PlayersPage::imageUrl(s, images, p.id)
+            var head: List<Component> = []
+            if (s.actor.isAdmin()) {
+                head.push(W::danger("Löschen", fn(v: String) { Confirm::ask(s, "Soll „" + p.name + "“ mit allen Bewertungen gelöscht werden?", "deletePlayer", p.id) }))
+            }
+            var picActions: List<Component> = [W::upload("📷 Profilbild hochladen", fn(v: String) { PlayerDetailPage::upload(s, v) })]
+            if (url.len() > 0) {
+                picActions.push(W::small("Bild entfernen", fn(v: String) { Media::removePlayerImage(p.id) }).withDomId("bg-btn-secondary-rm"))
+            }
+            const profile = Component::hbox([
+                W::avatar(p.name, url, true),
+                Component::vbox([
+                    Component::hbox([
+                        W::field("Name", Component::textField(s.renameValue, fn(v: String) { s.renameValue = v }).withDomId("bg-rename")),
+                        W::btn2("Umbenennen", fn(v: String) { PlayerDetailPage::rename(s) })
+                    ]).withStyle("align-items:flex-end;flex-wrap:wrap;"),
+                    W::actions(picActions)
+                ]).withStyle("gap:0.75rem;")
+            ]).withStyle("gap:1.25rem;flex-wrap:wrap;align-items:center;")
+            return Component::vbox([
+                W::crumbs(s, "Spieler", "/spieler", p.name),
+                W::pageHead(p.name, head),
+                W::panel("", profile),
+                Component::hbox([PlayerDetailPage::ratings(s, p), PlayerDetailPage::groups(s, p)]).withDomId("bg-cols"),
+                Component::heading("Eigene Spiele", 3),
+                PlayerDetailPage::owned(s, p)
+            ]).withStyle("gap:1rem;")
+        }
+
+        fnc owned(s: Session, p: Player) -> Component
+        {
+            const ids = PlayerService::ownedGameIds(p.id)
+            var rows: List<GameRow> = []
+            for r in Catalog::rows(p.id, s.mediaKey) {
+                if (ids.contains(r.game.id)) {
+                    rows.push(r)
+                }
+            }
+            return GameCards::grid(s, rows, p.name + " besitzt noch keine Spiele.")
+        }
+
+        fnc ratings(s: Session, p: Player) -> Component
+        {
+            const editable = RatingService::mayRateFor(s.actor, p.id)
+            var items: List<Component> = []
+            for r in Catalog::rows(p.id, s.mediaKey) {
+                if (r.myStars > 0) {
+                    const gid = r.game.id
+                    var right = W::starsOf(r.myStars)
+                    if (editable) {
+                        right = W::rateBar(r.myStars, fn(n: Int64) { PlayerDetailPage::rate(s, gid, n) })
+                    }
+                    items.push(GameCards::line(s, r, right))
+                }
+            }
+            var title = "Bewertungen von " + p.name
+            if (items.len() == 0) {
+                return W::panel(title, W::empty("Noch keine Bewertungen. Bewerten kannst du auf der Seite eines Spiels."))
+            }
+            return W::panel(title + " (" + items.len().toString() + ")", Component::vbox(items).withDomId("bg-list"))
+        }
+
+        fnc groups(s: Session, p: Player) -> Component
+        {
+            const ids = PlayerService::groupIds(p.id)
+            var items: List<Component> = []
+            for g in GroupService::list() {
+                if (ids.contains(g.id)) {
+                    items.push(Component::hbox([W::link(s, g.name, "/gruppen/" + g.id.toString()), W::pill(GroupService::kindName(g.kind), "")]).withDomId("bg-row"))
+                }
+            }
+            if (items.len() == 0) {
+                return W::panel("Gruppen", W::empty("In keiner Gruppe."))
+            }
+            return W::panel("Gruppen", Component::vbox(items).withDomId("bg-list"))
+        }
+    }
+}

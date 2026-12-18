@@ -1,0 +1,12 @@
+namespace recommend
+{
+    class RecOptions
+    {
+        // longest acceptable play time in minutes, 0 = any
+        var maxDuration: Int64
+        // hide games nobody in the group owns
+        var onlyOwned: Bool
+        // used for "favourite games of a group": rank by taste only
+        var ignorePlayerCount: Bool
+    }
+}

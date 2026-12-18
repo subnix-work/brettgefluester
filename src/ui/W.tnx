@@ -1,0 +1,266 @@
+import tinox.core.ui
+import service
+import domain
+
+namespace ui
+{
+    // Small building blocks shared by all pages. Styling hooks are DOM ids with a "bg-" prefix (see static/app.css).
+    class W
+    {
+        fnc escape(s: String) -> String
+        {
+            return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
+        }
+
+        fnc text(s: String, id: String) -> Component
+        {
+            return Component::label(s).withDomId(id)
+        }
+
+        fnc muted(s: String) -> Component
+        {
+            return Component::label(s).withDomId("bg-muted")
+        }
+
+        fnc h2(s: String) -> Component
+        {
+            return Component::heading(s, 2)
+        }
+
+        fnc pageHead(title: String, actions: List<Component>) -> Component
+        {
+            return Component::hbox([W::h2(title), Component::hbox(actions).withDomId("bg-actions")]).withDomId("bg-pagehead")
+        }
+
+        fnc panel(title: String, content: Component) -> Component
+        {
+            if (title.len() == 0) {
+                return Component::vbox([content]).withDomId("bg-panel")
+            }
+            return Component::vbox([Component::heading(title, 3), content]).withDomId("bg-panel")
+        }
+
+        fnc field(label: String, input: Component) -> Component
+        {
+            return Component::vbox([Component::label(label), input]).withDomId("bg-field")
+        }
+
+        fnc btn(text: String, onClick: fnc(String) -> Nothing) -> Component
+        {
+            return Component::button(text, onClick)
+        }
+
+        fnc btn2(text: String, onClick: fnc(String) -> Nothing) -> Component
+        {
+            return Component::button(text, onClick).withDomId("bg-btn-secondary")
+        }
+
+        fnc danger(text: String, onClick: fnc(String) -> Nothing) -> Component
+        {
+            return Component::button(text, onClick).withDomId("bg-btn-danger")
+        }
+
+        fnc small(text: String, onClick: fnc(String) -> Nothing) -> Component
+        {
+            return Component::button(text, onClick).withDomId("bg-btn-small")
+        }
+
+        fnc actions(items: List<Component>) -> Component
+        {
+            return Component::hbox(items).withDomId("bg-actions")
+        }
+
+        fnc pill(text: String, kind: String) -> Component
+        {
+            if (kind.len() == 0) {
+                return Component::label(text).withDomId("bg-pill")
+            }
+            return Component::label(text).withDomId("bg-pill-" + kind)
+        }
+
+        fnc link(s: Session, text: String, path: String) -> Component
+        {
+            return Component::link(text, path, fn(href: String) { Router::nav(s, href) })
+        }
+
+        // An external link that opens in a new tab (Component::link navigates inside the app).
+        fnc external(text: String, url: String) -> Component
+        {
+            return Component::html("<a href=\"" + W::escape(url) + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + W::escape(text) + " ↗</a>")
+        }
+
+        // "★★★★☆" for whole stars
+        fnc starText(stars: Int64) -> String
+        {
+            var out = ""
+            for i in 1..6 {
+                if (i <= stars) {
+                    out = out + "★"
+                } else {
+                    out = out + "☆"
+                }
+            }
+            return out
+        }
+
+        // Average in tenths of a star, rounded to whole stars for the symbols.
+        fnc avgStars(avg10: Int64, count: Int64) -> Component
+        {
+            if (avg10 < 0) {
+                return Component::label("☆☆☆☆☆ noch nicht bewertet").withDomId("bg-stars-none")
+            }
+            const label = W::starText((avg10 + 5) / 10) + " " + W::stars10(avg10) + " (" + count.toString() + ")"
+            return Component::label(label).withDomId("bg-stars").withTooltip("Durchschnitt aus " + count.toString() + " Bewertungen")
+        }
+
+        fnc stars10(v: Int64) -> String
+        {
+            return (v / 10).toString() + "," + (v % 10).toString()
+        }
+
+        fnc starsOf(stars: Int64) -> Component
+        {
+            return Component::label(W::starText(stars)).withDomId("bg-stars").withTooltip(RatingService::label(stars))
+        }
+
+        // Five clickable stars; the value is sent as "1".."5", "0" removes the rating.
+        fnc rateBar(current: Int64, onRate: fnc(Int64) -> Nothing) -> Component
+        {
+            var items: List<Component> = []
+            for i in 1..6 {
+                const n = i
+                var id = "bg-staroff-" + n.toString()
+                if (n <= current) {
+                    id = "bg-staron-" + n.toString()
+                }
+                items.push(Component::button("★", fn(v: String) { onRate(n) }).withDomId(id).withTooltip(n.toString() + " – " + RatingService::label(n)))
+            }
+            if (current > 0) {
+                items.push(Component::button("entfernen", fn(v: String) { onRate(0) }).withDomId("bg-starclear"))
+            }
+            items.push(W::muted(RatingService::label(current)))
+            return Component::hbox(items).withDomId("bg-rate")
+        }
+
+        fnc initial(name: String) -> String
+        {
+            if (name.len() == 0) {
+                return "?"
+            }
+            return name.substring(0, 1).toUpperCase()
+        }
+
+        fnc cover(title: String, url: String, id: String) -> Component
+        {
+            if (url.len() == 0) {
+                return Component::label(W::initial(title)).withDomId("bg-coverph" + id)
+            }
+            return Component::image(url, "Cover von " + title).withDomId("bg-cover" + id)
+        }
+
+        fnc avatar(name: String, url: String, big: Bool) -> Component
+        {
+            var suffix = ""
+            if (big) {
+                suffix = "-big"
+            }
+            if (url.len() == 0) {
+                return Component::label(W::initial(name)).withDomId("bg-avatarph" + suffix)
+            }
+            return Component::image(url, "Bild von " + name).withDomId("bg-avatar" + suffix)
+        }
+
+        fnc upload(label: String, onUpload: fnc(String) -> Nothing) -> Component
+        {
+            const props: Map<String, String> = Map::new()
+            props.insert("label", label)
+            return Component::jsComponent("bg-upload", "", props, onUpload)
+        }
+
+        // A dropdown whose labels differ from the stored values.
+        fnc choice(labels: List<String>, values: List<String>, current: String, onChange: fnc(String) -> Nothing) -> Component
+        {
+            var selected = labels[0]
+            for i in 0..values.len() {
+                if (values[i] == current) {
+                    selected = labels[i]
+                }
+            }
+            return Component::dropdown(labels, selected, fn(v: String) { onChange(W::valueOf(labels, values, v)) })
+        }
+
+        fnc valueOf(labels: List<String>, values: List<String>, label: String) -> String
+        {
+            for i in 0..labels.len() {
+                if (labels[i] == label) {
+                    return values[i]
+                }
+            }
+            return values[0]
+        }
+
+        fnc num(v: String) -> Int64
+        {
+            if (!Check::isDigits(v) || v.len() > 15) {
+                return 0
+            }
+            return v.toInt()
+        }
+
+        fnc range(a: Int64, b: Int64) -> String
+        {
+            if (a == b) {
+                return a.toString()
+            }
+            return a.toString() + "–" + b.toString()
+        }
+
+        fnc join(items: List<String>) -> String
+        {
+            var out = ""
+            for item in items {
+                if (out.len() > 0) {
+                    out = out + ", "
+                }
+                out = out + item
+            }
+            return out
+        }
+
+        // Player picker with names as labels; returns the ids of the checked players.
+        fnc playerChecks(players: List<Player>, selected: List<Int64>, onChange: fnc(List<Int64>) -> Nothing) -> Component
+        {
+            var names: List<String> = []
+            var chosen: List<String> = []
+            for p in players {
+                names.push(p.name)
+                if (selected.contains(p.id)) {
+                    chosen.push(p.name)
+                }
+            }
+            return Component::checkboxGroup(names, chosen, fn(v: String) { onChange(W::idsOf(players, v)) })
+        }
+
+        fnc idsOf(players: List<Player>, joined: String) -> List<Int64>
+        {
+            const names = joined.split("|")
+            var ids: List<Int64> = []
+            for p in players {
+                if (names.contains(p.name)) {
+                    ids.push(p.id)
+                }
+            }
+            return ids
+        }
+
+        fnc crumbs(s: Session, parent: String, parentPath: String, current: String) -> Component
+        {
+            return Component::hbox([W::link(s, parent, parentPath), Component::label("›"), Component::label(current)]).withDomId("bg-crumbs")
+        }
+
+        fnc empty(text: String) -> Component
+        {
+            return Component::label(text).withDomId("bg-muted")
+        }
+    }
+}

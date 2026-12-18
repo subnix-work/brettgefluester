@@ -1,0 +1,100 @@
+import tinox.core.ui
+import service
+
+namespace ui
+{
+    class GamesPage
+    {
+        fnc render(s: Session) -> Component
+        {
+            const all = Catalog::rows(s.actor.playerId, s.mediaKey)
+            const hits = Catalog::search(all, s.query)
+            var count = hits.len().toString() + " von " + all.len().toString()
+            if (hits.len() == all.len()) {
+                count = all.len().toString()
+            }
+            var results = GameCards::grid(s, hits, "Keine Spiele gefunden.")
+            if (s.view == "table") {
+                results = GameCards::table(s, hits)
+            }
+            return Component::vbox([
+                W::pageHead("Spiele (" + count + ")", [GamesPage::viewToggle(s), W::btn("+ Neues Spiel", fn(v: String) { Router::open(s, "/spiele/neu") })]),
+                W::panel("", GamesPage::filters(s)),
+                results
+            ]).withStyle("gap:1rem;")
+        }
+
+        fnc viewToggle(s: Session) -> Component
+        {
+            var cardsId = "bg-toggle-off-cards"
+            var tableId = "bg-toggle-on-table"
+            if (s.view == "cards") {
+                cardsId = "bg-toggle-on-cards"
+                tableId = "bg-toggle-off-table"
+            }
+            return Component::hbox([
+                Component::button("▦ Karten", fn(v: String) { s.view = "cards" }).withDomId(cardsId),
+                Component::button("☰ Tabelle", fn(v: String) { s.view = "table" }).withDomId(tableId)
+            ]).withDomId("bg-toggle")
+        }
+
+        fnc numbers(prefix: String, values: List<Int64>, suffix: String) -> List<String>
+        {
+            var out: List<String> = ["Beliebig"]
+            for v in values {
+                out.push(prefix + v.toString() + suffix)
+            }
+            return out
+        }
+
+        fnc values(values: List<Int64>) -> List<String>
+        {
+            var out: List<String> = ["0"]
+            for v in values {
+                out.push(v.toString())
+            }
+            return out
+        }
+
+        fnc filters(s: Session) -> Component
+        {
+            const q = s.query
+            const counts = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12]
+            const durations = [15, 30, 45, 60, 90, 120, 180, 240]
+            var cats: List<String> = ["Alle"]
+            var catValues: List<String> = [""]
+            for c in GameService::usedCategories() {
+                cats.push(c)
+                catValues.push(c)
+            }
+            return Component::hbox([
+                W::field("Suche", Component::textField(q.search, fn(v: String) { q.search = v }).withDomId("bg-search")),
+                W::field("Kategorie", W::choice(cats, catValues, q.category, fn(v: String) { q.category = v })),
+                W::field("Spieleranzahl", W::choice(GamesPage::numbers("", counts, " Spieler"), GamesPage::values(counts), q.players.toString(), fn(v: String) { q.players = W::num(v) })),
+                W::field("Spieldauer", W::choice(GamesPage::numbers("bis ", durations, " Min."), GamesPage::values(durations), q.maxDuration.toString(), fn(v: String) { q.maxDuration = W::num(v) })),
+                W::field("Schwierigkeit", W::choice(["Beliebig", "Einsteiger", "Leicht", "Mittel", "Anspruchsvoll", "Experte"], ["0", "1", "2", "3", "4", "5"], q.complexity.toString(), fn(v: String) { q.complexity = W::num(v) })),
+                W::field("Besitzer", GamesPage::ownerChoice(s)),
+                W::field("Sortierung", W::choice(["Titel A–Z", "Beste Bewertung", "Neueste zuerst", "Kürzeste Dauer", "Einfachste zuerst"], ["title", "rating", "newest", "duration", "complexity"], q.sort, fn(v: String) { q.sort = v })),
+                W::btn2("Zurücksetzen", fn(v: String) { GamesPage::reset(s) })
+            ]).withDomId("bg-filters")
+        }
+
+        fnc ownerChoice(s: Session) -> Component
+        {
+            var labels: List<String> = ["Alle"]
+            var ids: List<String> = ["0"]
+            for p in PlayerService::list() {
+                labels.push(p.name)
+                ids.push(p.id.toString())
+            }
+            return W::choice(labels, ids, s.query.ownerId.toString(), fn(v: String) { s.query.ownerId = W::num(v) })
+        }
+
+        fnc reset(s: Session) -> Nothing
+        {
+            const sort = s.query.sort
+            s.query = GameQuery::all()
+            s.query.sort = sort
+        }
+    }
+}

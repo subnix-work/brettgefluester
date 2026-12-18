@@ -1,0 +1,21 @@
+namespace recommend
+{
+    // One suggested game with everything needed to explain the suggestion.
+    class Recommendation
+    {
+        var gameId: Int64
+        var title: String
+        // 0..1000, shown as a percentage (score / 10)
+        var score: Int64
+        // average of the given ratings in tenths of a star (43 = 4.3), -1 = no rating
+        var avg10: Int64
+        // lowest given rating, 0 = no rating
+        var minStars: Int64
+        var ratedCount: Int64
+        var unratedCount: Int64
+        var owned: Bool
+        var optimal: Bool
+        var reasons: List<String>
+        var warnings: List<String>
+    }
+}

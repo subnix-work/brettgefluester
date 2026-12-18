@@ -1,0 +1,162 @@
+import tinox.core.db
+import tinox.core.crypto
+import domain
+
+namespace service
+{
+    // Uploaded pictures. They are stored as base64 in PostgreSQL and served through
+    // signed links, so only signed-in users (who get the links) can load them.
+    class Media
+    {
+        fnc maxBase64() -> Int64
+        {
+            // about 1.5 MB of picture data; the browser shrinks pictures before uploading
+            return 2000000
+        }
+
+        // The random signing key, created once and kept in the database.
+        fnc key() -> String
+        {
+            const s: AppSetting = DB::of(AppSetting).filter(x => x.name == "media_key").first()
+            if (s.id != 0) {
+                return s.value
+            }
+            const fresh = new AppSetting()
+            fresh.name = "media_key"
+            fresh.value = Passwords::randomHex(32)
+            DB::raw("INSERT INTO app_setting (name, value) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING", [fresh.name, fresh.value])
+            const stored: AppSetting = DB::of(AppSetting).filter(x => x.name == "media_key").first()
+            return stored.value
+        }
+
+        fnc signature(kind: String, ownerId: Int64, imageId: Int64, key: String) -> String
+        {
+            return Crypto::hmacSha256(kind + ":" + ownerId.toString() + ":" + imageId.toString(), key).substring(0, 32)
+        }
+
+        fnc url(kind: String, ownerId: Int64, imageId: Int64, key: String) -> String
+        {
+            return "/media/" + kind + "/" + ownerId.toString() + "/" + imageId.toString() + "/" + Media::signature(kind, ownerId, imageId, key)
+        }
+
+        // gameId -> image id of all uploaded covers
+        fnc gameImageIds() -> Map<String, Int64>
+        {
+            const m: Map<String, Int64> = Map::new()
+            for row in DB::raw("SELECT id, game_id FROM game_image", []) {
+                m.insert(row["game_id"], row["id"].toInt())
+            }
+            return m
+        }
+
+        fnc playerImageIds() -> Map<String, Int64>
+        {
+            const m: Map<String, Int64> = Map::new()
+            for row in DB::raw("SELECT id, player_id FROM player_image", []) {
+                m.insert(row["player_id"], row["id"].toInt())
+            }
+            return m
+        }
+
+        // Upload event from the browser: "width|height|data:image/jpeg;base64,...."
+        fnc parse(payload: String) -> List<String>
+        {
+            const parts = payload.split("|")
+            if (parts.len() != 3 || !Check::isDigits(parts[0]) || !Check::isDigits(parts[1])) {
+                throw "Ungültige Bilddaten"
+            }
+            const data = parts[2]
+            var mime = ""
+            for m in ["image/jpeg", "image/png", "image/webp"] {
+                if (data.startsWith("data:" + m + ";base64,")) {
+                    mime = m
+                }
+            }
+            if (mime.len() == 0) {
+                throw "Nur JPEG-, PNG- und WebP-Bilder sind erlaubt"
+            }
+            const b64 = data.substring(mime.len() + 13, data.len())
+            Media::checkBase64(b64)
+            Check::range(parts[0].toInt(), "Bildbreite", 1, 4000)
+            Check::range(parts[1].toInt(), "Bildhöhe", 1, 4000)
+            return [mime, parts[0], parts[1], b64]
+        }
+
+        fnc checkBase64(b64: String) -> Nothing
+        {
+            if (b64.len() == 0 || b64.len() > Media::maxBase64()) {
+                throw "Das Bild ist zu groß (höchstens ca. 1,5 MB)"
+            }
+            // base64 never contains these; rejecting them keeps the data from breaking out of the SVG attribute
+            for bad in ["\"", "'", "<", ">", "&", " ", "\n", "\r", "\t", "\\", ";", ":", "(", ")"] {
+                if (b64.contains(bad)) {
+                    throw "Ungültige Bilddaten"
+                }
+            }
+        }
+
+        fnc setGameImage(gameId: Int64, payload: String) -> Nothing
+        {
+            GameService::find(gameId)
+            const p = Media::parse(payload)
+            DB::raw("DELETE FROM game_image WHERE game_id = $1", [gameId.toString()])
+            const img = new GameImage()
+            img.gameId = gameId
+            img.mime = p[0]
+            img.width = p[1].toInt()
+            img.height = p[2].toInt()
+            img.data = p[3]
+            img.createdAt = now()
+            DB::of(GameImage).save(img)
+        }
+
+        fnc removeGameImage(gameId: Int64) -> Nothing
+        {
+            DB::raw("DELETE FROM game_image WHERE game_id = $1", [gameId.toString()])
+        }
+
+        fnc setPlayerImage(playerId: Int64, payload: String) -> Nothing
+        {
+            PlayerService::find(playerId)
+            const p = Media::parse(payload)
+            DB::raw("DELETE FROM player_image WHERE player_id = $1", [playerId.toString()])
+            const img = new PlayerImage()
+            img.playerId = playerId
+            img.mime = p[0]
+            img.width = p[1].toInt()
+            img.height = p[2].toInt()
+            img.data = p[3]
+            img.createdAt = now()
+            DB::of(PlayerImage).save(img)
+        }
+
+        fnc removePlayerImage(playerId: Int64) -> Nothing
+        {
+            DB::raw("DELETE FROM player_image WHERE player_id = $1", [playerId.toString()])
+        }
+
+        // The picture as an SVG document that embeds the raster data. The HTTP server sends
+        // text bodies only, and an SVG wrapper keeps the picture a normal, cacheable image URL.
+        fnc svg(kind: String, ownerId: Int64, imageId: Int64, sig: String) -> String
+        {
+            const key = Media::key()
+            if (!Passwords::sameText(sig, Media::signature(kind, ownerId, imageId, key))) {
+                return ""
+            }
+            var rows: List<Map<String, String>> = []
+            if (kind == "game") {
+                rows = DB::raw("SELECT mime, width, height, data FROM game_image WHERE id = $1 AND game_id = $2", [imageId.toString(), ownerId.toString()])
+            }
+            if (kind == "player") {
+                rows = DB::raw("SELECT mime, width, height, data FROM player_image WHERE id = $1 AND player_id = $2", [imageId.toString(), ownerId.toString()])
+            }
+            if (rows.len() == 0) {
+                return ""
+            }
+            const r = rows[0]
+            const w = r["width"]
+            const h = r["height"]
+            return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + w + "\" height=\"" + h + "\" viewBox=\"0 0 " + w + " " + h + "\"><image width=\"" + w + "\" height=\"" + h + "\" href=\"data:" + r["mime"] + ";base64," + r["data"] + "\"/></svg>"
+        }
+    }
+}

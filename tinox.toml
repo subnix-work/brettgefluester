@@ -1,0 +1,57 @@
+[package]
+compiler = "2.9.11"
+name = "brettgefluester"
+version = "1.0.0"
+description = "Brettgeflüster: gemeinsame Brettspielsammlung mit Bewertungen, Gruppen und Spielvorschlägen"
+entry = "src/Main.tnx"
+output = "brettgefluester"
+
+# The connection string is deliberately empty: libpq takes host, port, user,
+# password and database from the standard PG* environment variables
+# (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE), so no credential is ever
+# compiled into the binary or committed to the repository.
+[database]
+driver = "postgres"
+url = "postgresql://"
+pool = 8
+changelog = "migrations/changelog.yaml"
+migrate_on_startup = true
+migrate_on_test = true
+
+[startup]
+banner = false
+
+[[dependencies]]
+group = "tinox.core"
+artifactId = "db"
+version = "1.2.14"
+
+[[dependencies]]
+group = "tinox.core"
+artifactId = "http_server"
+version = "1.2.15"
+
+[[dependencies]]
+group = "tinox.core"
+artifactId = "json"
+version = "1.1.13"
+
+[[dependencies]]
+group = "tinox.core"
+artifactId = "ui"
+version = "1.1.16"
+
+[[dependencies]]
+group = "tinox.core"
+artifactId = "websocket"
+version = "1.1.15"
+
+[[dependencies]]
+group = "tinox.core"
+artifactId = "crypto"
+version = "1.1.12"
+
+[[dependencies]]
+group = "tinox.core"
+artifactId = "env"
+version = "1.1.11"

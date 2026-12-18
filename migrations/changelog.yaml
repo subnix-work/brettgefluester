@@ -1,0 +1,155 @@
+databaseChangeLog:
+  - changeSet:
+      id: 1
+      author: brettgefluester
+      comment: users, sessions and players
+      changes:
+        - createTable:
+            tableName: app_user
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: username, type: varchar(50), constraints: { nullable: false, unique: true } }
+              - column: { name: password_hash, type: varchar(128), constraints: { nullable: false } }
+              - column: { name: salt, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: role, type: varchar(10), constraints: { nullable: false } }
+              - column: { name: active, type: boolean, constraints: { nullable: false } }
+              - column: { name: created_at, type: bigint, constraints: { nullable: false } }
+        - createTable:
+            tableName: user_session
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: token_hash, type: varchar(64), constraints: { nullable: false, unique: true } }
+              - column: { name: user_id, type: bigint, constraints: { nullable: false } }
+              - column: { name: created_at, type: bigint, constraints: { nullable: false } }
+              - column: { name: expires_at, type: bigint, constraints: { nullable: false } }
+        - createTable:
+            tableName: player
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: name, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: created_at, type: bigint, constraints: { nullable: false } }
+        - createTable:
+            tableName: user_player
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: user_id, type: bigint, constraints: { nullable: false, unique: true } }
+              - column: { name: player_id, type: bigint, constraints: { nullable: false, unique: true } }
+  - changeSet:
+      id: 2
+      author: brettgefluester
+      comment: board games, owners and ratings
+      changes:
+        - createTable:
+            tableName: game
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: title, type: varchar(200), constraints: { nullable: false } }
+              - column: { name: description, type: text, constraints: { nullable: false } }
+              - column: { name: cover_url, type: varchar(500), constraints: { nullable: false } }
+              - column: { name: min_players, type: bigint, constraints: { nullable: false } }
+              - column: { name: max_players, type: bigint, constraints: { nullable: false } }
+              - column: { name: opt_min, type: bigint, constraints: { nullable: false } }
+              - column: { name: opt_max, type: bigint, constraints: { nullable: false } }
+              - column: { name: play_time, type: bigint, constraints: { nullable: false } }
+              - column: { name: min_age, type: bigint, constraints: { nullable: false } }
+              - column: { name: category, type: varchar(80), constraints: { nullable: false } }
+              - column: { name: complexity, type: bigint, constraints: { nullable: false } }
+              - column: { name: bgg_url, type: varchar(500), constraints: { nullable: false } }
+              - column: { name: created_at, type: bigint, constraints: { nullable: false } }
+        - createTable:
+            tableName: game_owner
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: game_id, type: bigint, constraints: { nullable: false } }
+              - column: { name: player_id, type: bigint, constraints: { nullable: false } }
+        - createIndex: { tableName: game_owner, indexName: uq_game_owner, unique: true, columns: [game_id, player_id] }
+        - createTable:
+            tableName: rating
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: game_id, type: bigint, constraints: { nullable: false } }
+              - column: { name: player_id, type: bigint, constraints: { nullable: false } }
+              - column: { name: stars, type: bigint, constraints: { nullable: false } }
+              - column: { name: updated_at, type: bigint, constraints: { nullable: false } }
+        - createIndex: { tableName: rating, indexName: uq_rating_game_player, unique: true, columns: [game_id, player_id] }
+        - createIndex: { tableName: rating, indexName: idx_rating_player, columns: [player_id] }
+  - changeSet:
+      id: 3
+      author: brettgefluester
+      comment: player groups
+      changes:
+        - createTable:
+            tableName: play_group
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: name, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: kind, type: varchar(12), constraints: { nullable: false } }
+              - column: { name: created_at, type: bigint, constraints: { nullable: false } }
+        - createTable:
+            tableName: group_member
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: group_id, type: bigint, constraints: { nullable: false } }
+              - column: { name: player_id, type: bigint, constraints: { nullable: false } }
+        - createIndex: { tableName: group_member, indexName: uq_group_member, unique: true, columns: [group_id, player_id] }
+  - changeSet:
+      id: 4
+      author: brettgefluester
+      comment: uploaded images (cover pictures and profile pictures), one per game or player
+      changes:
+        - createTable:
+            tableName: game_image
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: game_id, type: bigint, constraints: { nullable: false, unique: true } }
+              - column: { name: mime, type: varchar(40), constraints: { nullable: false } }
+              - column: { name: width, type: bigint, constraints: { nullable: false } }
+              - column: { name: height, type: bigint, constraints: { nullable: false } }
+              - column: { name: data, type: text, constraints: { nullable: false } }
+              - column: { name: created_at, type: bigint, constraints: { nullable: false } }
+        - createTable:
+            tableName: player_image
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: player_id, type: bigint, constraints: { nullable: false, unique: true } }
+              - column: { name: mime, type: varchar(40), constraints: { nullable: false } }
+              - column: { name: width, type: bigint, constraints: { nullable: false } }
+              - column: { name: height, type: bigint, constraints: { nullable: false } }
+              - column: { name: data, type: text, constraints: { nullable: false } }
+              - column: { name: created_at, type: bigint, constraints: { nullable: false } }
+  - changeSet:
+      id: 5
+      author: brettgefluester
+      comment: referential integrity and value checks
+      changes:
+        - sql:
+            dbms: postgres
+            statements:
+              - "ALTER TABLE user_session ADD CONSTRAINT fk_session_user FOREIGN KEY (user_id) REFERENCES app_user(id) ON DELETE CASCADE"
+              - "ALTER TABLE user_player ADD CONSTRAINT fk_user_player_user FOREIGN KEY (user_id) REFERENCES app_user(id) ON DELETE CASCADE"
+              - "ALTER TABLE user_player ADD CONSTRAINT fk_user_player_player FOREIGN KEY (player_id) REFERENCES player(id) ON DELETE CASCADE"
+              - "ALTER TABLE game_owner ADD CONSTRAINT fk_owner_game FOREIGN KEY (game_id) REFERENCES game(id) ON DELETE CASCADE"
+              - "ALTER TABLE game_owner ADD CONSTRAINT fk_owner_player FOREIGN KEY (player_id) REFERENCES player(id) ON DELETE CASCADE"
+              - "ALTER TABLE rating ADD CONSTRAINT fk_rating_game FOREIGN KEY (game_id) REFERENCES game(id) ON DELETE CASCADE"
+              - "ALTER TABLE rating ADD CONSTRAINT fk_rating_player FOREIGN KEY (player_id) REFERENCES player(id) ON DELETE CASCADE"
+              - "ALTER TABLE group_member ADD CONSTRAINT fk_member_group FOREIGN KEY (group_id) REFERENCES play_group(id) ON DELETE CASCADE"
+              - "ALTER TABLE group_member ADD CONSTRAINT fk_member_player FOREIGN KEY (player_id) REFERENCES player(id) ON DELETE CASCADE"
+              - "ALTER TABLE game_image ADD CONSTRAINT fk_game_image_game FOREIGN KEY (game_id) REFERENCES game(id) ON DELETE CASCADE"
+              - "ALTER TABLE player_image ADD CONSTRAINT fk_player_image_player FOREIGN KEY (player_id) REFERENCES player(id) ON DELETE CASCADE"
+              - "ALTER TABLE rating ADD CONSTRAINT chk_rating_stars CHECK (stars BETWEEN 1 AND 5)"
+              - "ALTER TABLE app_user ADD CONSTRAINT chk_user_role CHECK (role IN ('ADMIN', 'USER'))"
+              - "ALTER TABLE play_group ADD CONSTRAINT chk_group_kind CHECK (kind IN ('FEST', 'SPONTAN'))"
+              - "ALTER TABLE game ADD CONSTRAINT chk_game_players CHECK (min_players >= 1 AND max_players >= min_players)"
+              - "ALTER TABLE game ADD CONSTRAINT chk_game_complexity CHECK (complexity BETWEEN 1 AND 5)"
+              - "CREATE INDEX idx_game_title_lower ON game (lower(title))"
+  - changeSet:
+      id: 6
+      author: brettgefluester
+      comment: application settings such as the random key for signed picture links
+      changes:
+        - createTable:
+            tableName: app_setting
+            columns:
+              - column: { name: id, type: bigint, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: name, type: varchar(50), constraints: { nullable: false, unique: true } }
+              - column: { name: value, type: text, constraints: { nullable: false } }

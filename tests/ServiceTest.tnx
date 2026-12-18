@@ -1,0 +1,372 @@
+import tinox.core.db
+import service
+import domain
+import TestDb
+
+// Services against a real PostgreSQL (schema applied by migrate_on_test).
+class ServiceTest
+{
+    @Test("users: create, login, wrong password and locked account give the same refusal")
+    fn loginRules() -> Bool
+    {
+        TestDb::reset()
+        const admin = UserService::createUnchecked("Admin", "geheim-123", "ADMIN")
+        const user = UserService::create(UserService::actorFor(admin), "lena", "passwort-1", "USER", 0)
+        const ok = UserService::login(" LENA ", "passwort-1").id == user.id
+        var wrong = ""
+        try {
+            UserService::login("lena", "falsch-falsch")
+        } catch (e: String) {
+            wrong = e
+        }
+        UserService::update(UserService::actorFor(admin), user.id, "USER", false)
+        var locked = ""
+        try {
+            UserService::login("lena", "passwort-1")
+        } catch (e: String) {
+            locked = e
+        }
+        return ok && admin.username == "admin" && wrong == "Benutzername oder Passwort ist falsch" && locked == wrong && user.passwordHash != "passwort-1"
+    }
+
+    @Test("users: only administrators manage accounts and the last administrator stays")
+    fn adminRules() -> Bool
+    {
+        TestDb::reset()
+        const admin = UserService::createUnchecked("chef", "geheim-123", "ADMIN")
+        const actor = UserService::actorFor(admin)
+        var denied = ""
+        try {
+            UserService::create(TestDb::user(0), "max", "passwort-1", "USER", 0)
+        } catch (e: String) {
+            denied = e
+        }
+        var lastAdmin = ""
+        try {
+            UserService::update(actor, admin.id, "USER", true)
+        } catch (e: String) {
+            lastAdmin = e
+        }
+        var selfDelete = ""
+        try {
+            UserService::delete(actor, admin.id)
+        } catch (e: String) {
+            selfDelete = e
+        }
+        return denied == "Nur Administratoren dürfen das" && lastAdmin.contains("letzte aktive Administrator") && selfDelete.contains("eigene Konto")
+    }
+
+    @Test("users: validation of names and passwords")
+    fn userValidation() -> Bool
+    {
+        TestDb::reset()
+        var shortPw = ""
+        try {
+            UserService::createUnchecked("anna", "kurz", "USER")
+        } catch (e: String) {
+            shortPw = e
+        }
+        var badName = ""
+        try {
+            UserService::createUnchecked("an na<", "lang-genug-1", "USER")
+        } catch (e: String) {
+            badName = e
+        }
+        UserService::createUnchecked("anna", "lang-genug-1", "USER")
+        var dup = ""
+        try {
+            UserService::createUnchecked("ANNA", "lang-genug-1", "USER")
+        } catch (e: String) {
+            dup = e
+        }
+        return shortPw.contains("mindestens 8") && badName.contains("Benutzername darf nur") && dup.contains("schon vergeben")
+    }
+
+    @Test("sessions: a token signs in until logout; only its hash is stored")
+    fn sessions() -> Bool
+    {
+        TestDb::reset()
+        const user = UserService::createUnchecked("tom", "passwort-1", "USER")
+        const token = UserService::createSession(user)
+        const found = UserService::userForToken(token).id == user.id
+        const stored = DB::raw("SELECT token_hash FROM user_session", [])
+        const notPlain = stored.len() == 1 && stored[0]["token_hash"] != token
+        UserService::logout(token)
+        const gone = UserService::userForToken(token).id == 0
+        return found && notPlain && gone && UserService::userForToken("nonsense").id == 0
+    }
+
+    @Test("sessions: password reset by an administrator ends existing sessions")
+    fn resetEndsSessions() -> Bool
+    {
+        TestDb::reset()
+        const admin = UserService::createUnchecked("chef", "geheim-123", "ADMIN")
+        const user = UserService::createUnchecked("tom", "passwort-1", "USER")
+        const token = UserService::createSession(user)
+        UserService::setPassword(UserService::actorFor(admin), user.id, "neues-passwort")
+        return UserService::userForToken(token).id == 0 && UserService::login("tom", "neues-passwort").id == user.id
+    }
+
+    @Test("players: names are required, unique and can be linked to one account")
+    fn players() -> Bool
+    {
+        TestDb::reset()
+        const admin = UserService::actorFor(UserService::createUnchecked("chef", "geheim-123", "ADMIN"))
+        const p = PlayerService::create("  Mia ")
+        var dup = ""
+        try {
+            PlayerService::create("mia")
+        } catch (e: String) {
+            dup = e
+        }
+        var empty = ""
+        try {
+            PlayerService::create("   ")
+        } catch (e: String) {
+            empty = e
+        }
+        const u = UserService::create(admin, "mia", "passwort-1", "USER", p.id)
+        const linked = UserService::playerOf(u.id) == p.id && PlayerService::hasAccount(p.id)
+        return p.name == "Mia" && dup.contains("schon einen Spieler") && empty.contains("nicht leer") && linked
+    }
+
+    @Test("games: validation of player counts, optimal count, links and duplicates")
+    fn gameValidation() -> Bool
+    {
+        TestDb::reset()
+        const bad = TestDb::form("Catan", 4, 3)
+        var reversed = ""
+        try {
+            GameService::create(bad)
+        } catch (e: String) {
+            reversed = e
+        }
+        const opt = TestDb::form("Catan", 3, 4)
+        opt.optMin = 5
+        opt.optMax = 5
+        var optimal = ""
+        try {
+            GameService::create(opt)
+        } catch (e: String) {
+            optimal = e
+        }
+        const link = TestDb::form("Catan", 3, 4)
+        link.bggUrl = "https://example.com/x"
+        var bgg = ""
+        try {
+            GameService::create(link)
+        } catch (e: String) {
+            bgg = e
+        }
+        GameService::create(TestDb::form("Catan", 3, 4))
+        var dup = ""
+        try {
+            GameService::create(TestDb::form("catan", 3, 4))
+        } catch (e: String) {
+            dup = e
+        }
+        return reversed.contains("maximale Spieleranzahl") && optimal.contains("optimale Spieleranzahl") && bgg.contains("boardgamegeek.com") && dup.contains("gibt es schon")
+    }
+
+    @Test("games: several owners, a single optimal value is stored as a range")
+    fn gameOwners() -> Bool
+    {
+        TestDb::reset()
+        const a = PlayerService::create("Anna")
+        const b = PlayerService::create("Ben")
+        const f = TestDb::form("Azul", 2, 4)
+        f.optMin = 2
+        f.optMax = 0
+        f.owners = [a.id, b.id, a.id]
+        const g = GameService::create(f)
+        const owners = GameService::ownerIds(g.id)
+        GameService::toggleOwner(g.id, a.id)
+        const after = GameService::ownerIds(g.id)
+        return g.optMin == 2 && g.optMax == 2 && owners.len() == 2 && after.len() == 1 && after[0] == b.id
+    }
+
+    @Test("ratings: one per player and game, changeable, removable, 1..5 only")
+    fn ratings() -> Bool
+    {
+        TestDb::reset()
+        const p = PlayerService::create("Anna")
+        const g = GameService::create(TestDb::form("Azul", 2, 4))
+        const admin = TestDb::admin()
+        RatingService::rate(admin, p.id, g.id, 2)
+        RatingService::rate(admin, p.id, g.id, 5)
+        const one = RatingService::forGame(g.id).len() == 1 && RatingService::starsOf(p.id, g.id) == 5
+        var range = ""
+        try {
+            RatingService::rate(admin, p.id, g.id, 6)
+        } catch (e: String) {
+            range = e
+        }
+        RatingService::remove(admin, p.id, g.id)
+        return one && range.contains("zwischen 1 und 5") && RatingService::starsOf(p.id, g.id) == 0
+    }
+
+    @Test("ratings: users rate for themselves and for players without an account only")
+    fn ratingPermissions() -> Bool
+    {
+        TestDb::reset()
+        const admin = UserService::actorFor(UserService::createUnchecked("chef", "geheim-123", "ADMIN"))
+        const anna = PlayerService::create("Anna")
+        const ben = PlayerService::create("Ben")
+        const kid = PlayerService::create("Kind")
+        UserService::create(admin, "anna", "passwort-1", "USER", anna.id)
+        UserService::create(admin, "ben", "passwort-1", "USER", ben.id)
+        const g = GameService::create(TestDb::form("Azul", 2, 4))
+        const asAnna = TestDb::user(anna.id)
+        RatingService::rate(asAnna, anna.id, g.id, 4)
+        RatingService::rate(asAnna, kid.id, g.id, 5)
+        var denied = ""
+        try {
+            RatingService::rate(asAnna, ben.id, g.id, 1)
+        } catch (e: String) {
+            denied = e
+        }
+        return denied.contains("nur für dich selbst") && RatingService::forGame(g.id).len() == 2
+    }
+
+    @Test("deleting a player removes ratings, ownerships and memberships")
+    fn cascade() -> Bool
+    {
+        TestDb::reset()
+        const p = PlayerService::create("Anna")
+        const f = TestDb::form("Azul", 2, 4)
+        f.owners = [p.id]
+        const g = GameService::create(f)
+        RatingService::rate(TestDb::admin(), p.id, g.id, 4)
+        GroupService::save(0, "Runde", "FEST", [p.id])
+        var denied = ""
+        try {
+            PlayerService::delete(TestDb::user(0), p.id)
+        } catch (e: String) {
+            denied = e
+        }
+        PlayerService::delete(TestDb::admin(), p.id)
+        const left = DB::raw("SELECT (SELECT COUNT(*) FROM rating) + (SELECT COUNT(*) FROM game_owner) + (SELECT COUNT(*) FROM group_member) AS n", [])
+        return denied.contains("Nur Administratoren") && left[0]["n"] == "0" && GameService::count() == 1
+    }
+
+    @Test("groups: members can be added and removed; kinds are checked")
+    fn groups() -> Bool
+    {
+        TestDb::reset()
+        const a = PlayerService::create("Anna")
+        const b = PlayerService::create("Ben")
+        const g = GroupService::save(0, "Spieleabend", "FEST", [a.id])
+        GroupService::addMember(g.id, b.id)
+        GroupService::addMember(g.id, b.id)
+        const two = GroupService::members(g.id).len() == 2
+        GroupService::removeMember(g.id, a.id)
+        var kind = ""
+        try {
+            GroupService::save(g.id, "X", "IRGENDWAS", [])
+        } catch (e: String) {
+            kind = e
+        }
+        var dup = ""
+        try {
+            GroupService::save(0, "spieleabend", "SPONTAN", [])
+        } catch (e: String) {
+            dup = e
+        }
+        var pipe = ""
+        try {
+            PlayerService::create("A|B")
+        } catch (e: String) {
+            pipe = e
+        }
+        GroupService::save(g.id, "Spieleabend", "FEST", [a.id])
+        return two && GroupService::memberIds(g.id).len() == 1 && kind.contains("Gruppenart") && dup.contains("schon eine Gruppe") && pipe.contains("|")
+    }
+
+    @Test("catalog: search, filters and sorting")
+    fn catalog() -> Bool
+    {
+        TestDb::reset()
+        const p = PlayerService::create("Anna")
+        const f1 = TestDb::form("Zug um Zug", 2, 5)
+        f1.playTime = 60
+        f1.category = "Familienspiel"
+        f1.owners = [p.id]
+        const g1 = GameService::create(f1)
+        const f2 = TestDb::form("Agricola", 1, 4)
+        f2.playTime = 120
+        f2.complexity = 4
+        GameService::create(f2)
+        const f3 = TestDb::form("Codenames", 4, 8)
+        f3.category = "Partyspiel"
+        f3.playTime = 15
+        GameService::create(f3)
+        RatingService::rate(TestDb::admin(), p.id, g1.id, 5)
+        const rows = Catalog::rows(p.id, "k")
+        const q = GameQuery::all()
+        const byTitle = Catalog::search(rows, q)
+        q.players = 5
+        const five = Catalog::search(rows, q)
+        const q2 = GameQuery::all()
+        q2.search = "ZUG"
+        const q3 = GameQuery::all()
+        q3.sort = "duration"
+        q3.maxDuration = 60
+        const q4 = GameQuery::all()
+        q4.ownerId = p.id
+        q4.sort = "rating"
+        const sorted = byTitle[0].game.title == "Agricola" && byTitle[2].game.title == "Zug um Zug"
+        return sorted && five.len() == 2 && Catalog::search(rows, q2).len() == 1 && Catalog::search(rows, q3)[0].game.title == "Codenames" && Catalog::search(rows, q4).len() == 1 && Catalog::favourites(rows, 5).len() == 1
+    }
+
+    @Test("suggestions from the database: exclusions and the favourite of the group")
+    fn suggestions() -> Bool
+    {
+        TestDb::reset()
+        const a = PlayerService::create("Anna")
+        const b = PlayerService::create("Ben")
+        const c = PlayerService::create("Cem")
+        const f1 = TestDb::form("Für alle", 2, 4)
+        f1.owners = [a.id]
+        const g1 = GameService::create(f1)
+        const g2 = GameService::create(TestDb::form("Nur zu zweit", 2, 2))
+        const g3 = GameService::create(TestDb::form("Umstritten", 2, 6))
+        const admin = TestDb::admin()
+        for p in [a.id, b.id, c.id] {
+            RatingService::rate(admin, p, g1.id, 4)
+            RatingService::rate(admin, p, g2.id, 5)
+        }
+        RatingService::rate(admin, a.id, g3.id, 5)
+        RatingService::rate(admin, b.id, g3.id, 5)
+        RatingService::rate(admin, c.id, g3.id, 1)
+        const recs = Suggestions::forPlayers([a.id, b.id, c.id], 0, false)
+        const owned = Suggestions::forPlayers([a.id, b.id, c.id], 0, true)
+        const favs = Suggestions::favourites([a.id, b.id, c.id], 5)
+        return recs.len() == 2 && recs[0].gameId == g1.id && owned.len() == 1 && favs[0].gameId == g2.id
+    }
+
+    @Test("pictures: only images in base64, signed links, wrong signatures are refused")
+    fn media() -> Bool
+    {
+        TestDb::reset()
+        const g = GameService::create(TestDb::form("Azul", 2, 4))
+        var bad = ""
+        try {
+            Media::setGameImage(g.id, "10|10|data:text/html;base64,PHNjcmlwdD4=")
+        } catch (e: String) {
+            bad = e
+        }
+        var inject = ""
+        try {
+            Media::setGameImage(g.id, "10|10|data:image/png;base64,AAAA\"/><script>")
+        } catch (e: String) {
+            inject = e
+        }
+        Media::setGameImage(g.id, "2|3|data:image/png;base64,iVBORw0KGgo=")
+        const key = Media::key()
+        const imageId = Media::gameImageIds().get(g.id.toString())
+        const sig = Media::signature("game", g.id, imageId, key)
+        const svg = Media::svg("game", g.id, imageId, sig)
+        const forged = Media::svg("game", g.id, imageId, "0123456789abcdef0123456789abcdef")
+        return bad.contains("Nur JPEG") && inject == "Ungültige Bilddaten" && svg.contains("width=\"2\" height=\"3\"") && svg.contains("iVBORw0KGgo=") && forged == "" && key == Media::key()
+    }
+}

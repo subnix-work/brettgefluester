@@ -1,0 +1,18 @@
+namespace recommend
+{
+    // A game as the recommender sees it: only what matters for a suggestion.
+    class RecGame
+    {
+        var id: Int64
+        var title: String
+        var minPlayers: Int64
+        var maxPlayers: Int64
+        // 0 = no optimal player count recorded
+        var optMin: Int64
+        var optMax: Int64
+        // minutes, 0 = unknown
+        var playTime: Int64
+        // player ids of all owners (from the whole collection, not only the group)
+        var owners: List<Int64>
+    }
+}

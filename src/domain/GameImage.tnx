@@ -1,0 +1,17 @@
+import tinox.core.db
+
+namespace domain
+{
+    @Entity
+    @Table("game_image")
+    class GameImage
+    {
+        @Id @GeneratedValue var id: Int64
+        @Column("game_id") var gameId: Int64
+        @Column("mime") var mime: String
+        @Column("width") var width: Int64
+        @Column("height") var height: Int64
+        @Column("data") var data: String
+        @Column("created_at") var createdAt: Int64
+    }
+}

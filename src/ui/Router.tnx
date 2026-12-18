@@ -1,0 +1,94 @@
+import service
+
+namespace ui
+{
+    // Maps browser paths to pages and back, so reload, deep links and the back button work.
+    class Router
+    {
+        fnc idAt(parts: List<String>, i: Int64) -> Int64
+        {
+            if (parts.len() <= i || !Check::isDigits(parts[i]) || parts[i].len() > 15) {
+                return 0
+            }
+            return parts[i].toInt()
+        }
+
+        fnc segments(path: String) -> List<String>
+        {
+            var out: List<String> = []
+            for p in path.split("/") {
+                if (p.len() > 0) {
+                    out.push(p)
+                }
+            }
+            return out
+        }
+
+        // Shows the page for a path; unknown paths lead to the dashboard.
+        @AllowComplexity("one flat dispatch over all app paths")
+        fnc open(s: Session, path: String) -> Nothing
+        {
+            const parts = Router::segments(path)
+            var first = ""
+            if (parts.len() > 0) {
+                first = parts[0]
+            }
+            const id = Router::idAt(parts, 1)
+            s.notice = ""
+            s.confirmOpen = false
+            if (first == "spiele" && parts.len() == 2 && parts[1] == "neu") {
+                GameFormPage::startNew(s)
+                return
+            }
+            if (first == "spiele" && id > 0 && parts.len() == 3) {
+                GameFormPage::startEdit(s, id)
+                return
+            }
+            if (first == "spiele" && id > 0) {
+                GameDetailPage::show(s, id)
+                return
+            }
+            if (first == "spieler" && id > 0) {
+                PlayerDetailPage::show(s, id)
+                return
+            }
+            if (first == "gruppen" && parts.len() == 2 && parts[1] == "neu") {
+                GroupsPage::startNew(s)
+                return
+            }
+            if (first == "gruppen" && id > 0) {
+                GroupsPage::show(s, id)
+                return
+            }
+            Router::openList(s, first)
+        }
+
+        fnc openList(s: Session, first: String) -> Nothing
+        {
+            const pages: Map<String, String> = Map::new()
+            pages.insert("spiele", "games")
+            pages.insert("spieler", "players")
+            pages.insert("gruppen", "groups")
+            pages.insert("vorschlaege", "suggest")
+            pages.insert("benutzer", "users")
+            pages.insert("profil", "profile")
+            if (pages.contains(first)) {
+                Router::go(s, pages.get(first), "/" + first)
+                return
+            }
+            Router::go(s, "dashboard", "/")
+        }
+
+        fnc go(s: Session, page: String, path: String) -> Nothing
+        {
+            s.page = page
+            s.path = path
+        }
+
+        // Link handler: the client has already pushed the URL.
+        fnc nav(s: Session, href: String) -> Nothing
+        {
+            Router::open(s, href)
+        }
+    }
+}

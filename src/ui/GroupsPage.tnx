@@ -1,0 +1,114 @@
+import tinox.core.ui
+import service
+import domain
+import recommend
+
+namespace ui
+{
+    class GroupsPage
+    {
+        fnc startNew(s: Session) -> Nothing
+        {
+            s.groupId = 0
+            s.groupName = ""
+            s.groupKind = "FEST"
+            s.groupMembers = []
+            Router::go(s, "group", "/gruppen/neu")
+        }
+
+        fnc show(s: Session, id: Int64) -> Nothing
+        {
+            const g = GroupService::find(id)
+            s.groupId = id
+            s.groupName = g.name
+            s.groupKind = g.kind
+            s.groupMembers = GroupService::memberIds(id)
+            Router::go(s, "group", "/gruppen/" + id.toString())
+        }
+
+        fnc save(s: Session) -> Nothing
+        {
+            const isNew = s.groupId == 0
+            const g = GroupService::save(s.groupId, s.groupName, s.groupKind, s.groupMembers)
+            GroupsPage::show(s, g.id)
+            if (isNew) {
+                s.ok("Die Gruppe „" + g.name + "“ wurde angelegt.")
+            } else {
+                s.ok("Die Gruppe wurde gespeichert.")
+            }
+        }
+
+        fnc render(s: Session) -> Component
+        {
+            var rows: List<Component> = []
+            const names = PlayerService::names()
+            for g in GroupService::list() {
+                const id = g.id
+                var members: List<String> = []
+                for pid in GroupService::memberIds(g.id) {
+                    members.push(names.get(pid.toString()))
+                }
+                rows.push(Component::hbox([
+                    Component::label("👥").withStyle("font-size:1.4rem;"),
+                    Component::vbox([W::link(s, g.name, "/gruppen/" + g.id.toString()), W::muted(members.len().toString() + " Spieler: " + W::join(members))]).withStyle("gap:0;"),
+                    W::pill(GroupService::kindName(g.kind), ""),
+                    W::small("🎯 Vorschläge", fn(v: String) { SuggestPage::forGroup(s, id) })
+                ]).withDomId("bg-row"))
+            }
+            if (rows.len() == 0) {
+                rows.push(W::empty("Noch keine Gruppen. Feste Runden (z. B. „Spieleabend Freitag“) und spontane Runden kannst du hier oder bei den Vorschlägen speichern."))
+            }
+            return Component::vbox([
+                W::pageHead("Gruppen (" + GroupService::count().toString() + ")", [W::btn("+ Neue Gruppe", fn(v: String) { Router::open(s, "/gruppen/neu") })]),
+                W::panel("", Component::vbox(rows).withDomId("bg-list"))
+            ]).withStyle("gap:1rem;")
+        }
+
+        fnc renderGroup(s: Session) -> Component
+        {
+            var title = "Neue Gruppe"
+            var head: List<Component> = []
+            if (s.groupId > 0) {
+                title = GroupService::find(s.groupId).name
+                const id = s.groupId
+                head.push(W::btn("🎯 Spielvorschläge", fn(v: String) { SuggestPage::forGroup(s, id) }))
+                head.push(W::danger("Löschen", fn(v: String) { Confirm::ask(s, "Soll die Gruppe „" + title + "“ gelöscht werden? Die Spieler bleiben erhalten.", "deleteGroup", id) }))
+            }
+            const form = Component::vbox([
+                Component::hbox([
+                    W::field("Gruppenname", Component::textField(s.groupName, fn(v: String) { s.groupName = v }).withDomId("bg-group-name")),
+                    W::field("Art", W::choice(["Feste Gruppe", "Spontane Gruppe"], ["FEST", "SPONTAN"], s.groupKind, fn(v: String) { s.groupKind = v }))
+                ]).withDomId("bg-formgrid-group"),
+                W::field("Mitglieder (" + s.groupMembers.len().toString() + ")", W::playerChecks(PlayerService::list(), s.groupMembers, fn(ids: List<Int64>) { s.groupMembers = ids })),
+                W::actions([W::btn("Speichern", fn(v: String) { GroupsPage::save(s) }).withDomId("bg-submit-group"), W::btn2("Zurück", fn(v: String) { Router::open(s, "/gruppen") })])
+            ]).withStyle("gap:1rem;")
+            var items: List<Component> = [
+                W::crumbs(s, "Gruppen", "/gruppen", title),
+                W::pageHead(title, head),
+                W::panel("", form)
+            ]
+            if (s.groupId > 0) {
+                items.push(GroupsPage::favourites(s))
+            }
+            return Component::vbox(items).withStyle("gap:1rem;")
+        }
+
+        fnc favourites(s: Session) -> Component
+        {
+            const members = GroupService::memberIds(s.groupId)
+            var items: List<Component> = []
+            const rows = Catalog::rows(0, s.mediaKey)
+            for rec in Suggestions::favourites(members, 10) {
+                for r in rows {
+                    if (r.game.id == rec.gameId) {
+                        items.push(GameCards::line(s, r, Component::vbox([Component::label("Ø " + W::stars10(rec.avg10) + " ★").withDomId("bg-stars"), W::muted("niedrigste " + rec.minStars.toString() + " ★")]).withStyle("gap:0;align-items:flex-end;")))
+                    }
+                }
+            }
+            if (items.len() == 0) {
+                return W::panel("Lieblingsspiele der Gruppe", W::empty("Noch keine Lieblingsspiele: Die Mitglieder haben noch nichts mit mindestens 3 Sternen bewertet."))
+            }
+            return W::panel("Lieblingsspiele der Gruppe", Component::vbox([W::muted("Spiele, die den Mitgliedern gemeinsam am besten gefallen (ohne Rücksicht auf die Spieleranzahl)."), Component::vbox(items).withDomId("bg-list")]))
+        }
+    }
+}

@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build & Tests
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          # Throwaway password of the CI-only test database (lives only for this job).
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: brettgefluester_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d brettgefluester_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: ci
+      PGPASSWORD: ci-only
+      # Tests refuse to run against a database whose name does not end in _test.
+      PGDATABASE: brettgefluester_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tinox
+        run: scripts/install-tinox.sh
+      - name: Install dependencies
+        run: tinox install
+      - name: Type check
+        run: tinox check
+      - name: Tests (recommendation logic + services against PostgreSQL)
+        run: |
+          tinox test 2>&1 | tee test.log
+          grep -q " 0 failed" test.log
+          grep -q "^0 collection errors" test.log
+      - name: Release build
+        run: tinox build
+
+  docker:
+    name: Docker Compose
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create .env for the run
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+      - name: docker compose up -d --build
+        run: docker compose up -d --build
+      - name: Wait for healthy containers
+        run: |
+          for i in $(seq 1 60); do
+            state=$(docker inspect -f '{{.State.Health.Status}}' brettgefluester-app-1 2>/dev/null || echo starting)
+            [ "$state" = "healthy" ] && break
+            sleep 3
+          done
+          docker compose ps
+          test "$state" = "healthy"
+          curl -fsS http://localhost:8080/health
+          curl -fsS http://localhost:8080/ | grep -q "Brettgeflüster"
+      - name: Logs
+        if: always()
+        run: docker compose logs
+      - name: Shut down
+        if: always()
+        run: docker compose down -v

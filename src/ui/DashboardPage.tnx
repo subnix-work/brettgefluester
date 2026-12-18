@@ -1,0 +1,71 @@
+import tinox.core.ui
+import service
+
+namespace ui
+{
+    class DashboardPage
+    {
+        fnc stat(label: String, value: Int64, path: String, s: Session) -> Component
+        {
+            return Component::vbox([
+                Component::label(value.toString()).withDomId("bg-statnum"),
+                W::link(s, label, path).withStyle("padding:0;")
+            ]).withDomId("bg-stat-" + label)
+        }
+
+        fnc render(s: Session) -> Component
+        {
+            const rows = Catalog::rows(s.actor.playerId, s.mediaKey)
+            const stats = Component::hbox([
+                DashboardPage::stat("Brettspiele", GameService::count(), "/spiele", s),
+                DashboardPage::stat("Spieler", PlayerService::count(), "/spieler", s),
+                DashboardPage::stat("Gruppen", GroupService::count(), "/gruppen", s)
+            ]).withDomId("bg-stats")
+            var top: List<Component> = []
+            for r in Catalog::topRated(rows, 5) {
+                top.push(GameCards::line(s, r, W::avgStars(r.avg10, r.ratingCount)))
+            }
+            if (top.len() == 0) {
+                top.push(W::empty("Noch keine Bewertungen."))
+            }
+            const cols = Component::hbox([
+                W::panel("Bestbewertete Spiele", Component::vbox(top).withDomId("bg-list")),
+                W::panel("Deine Lieblingsspiele", DashboardPage::favourites(s, rows)),
+                W::panel("Spielvorschläge", DashboardPage::quick(s))
+            ]).withDomId("bg-cols")
+            return Component::vbox([
+                W::pageHead("Hallo " + s.actor.username + "!", [W::btn("Was spielen wir heute?", fn(v: String) { Router::open(s, "/vorschlaege") })]),
+                stats,
+                cols,
+                Component::heading("Zuletzt hinzugefügt", 3),
+                GameCards::grid(s, Catalog::newest(rows, 8), "Noch keine Spiele erfasst. Leg unter „Spiele“ das erste an.")
+            ]).withStyle("gap:1.25rem;")
+        }
+
+        fnc favourites(s: Session, rows: List<GameRow>) -> Component
+        {
+            if (s.actor.playerId == 0) {
+                return W::empty("Dein Konto ist mit keinem Spieler verknüpft. Ein Administrator kann das unter „Benutzer“ ändern.")
+            }
+            var items: List<Component> = []
+            for r in Catalog::favourites(rows, 5) {
+                items.push(GameCards::line(s, r, W::starsOf(r.myStars)))
+            }
+            if (items.len() == 0) {
+                return W::empty("Du hast noch kein Spiel mit 4 oder 5 Sternen bewertet.")
+            }
+            return Component::vbox(items).withDomId("bg-list")
+        }
+
+        fnc quick(s: Session) -> Component
+        {
+            var items: List<Component> = [W::muted("Passende Spiele für eine Runde – nach Spieleranzahl und Geschmack aller Mitspieler.")]
+            for g in GroupService::list() {
+                const id = g.id
+                items.push(W::btn2("🎯 " + g.name, fn(v: String) { SuggestPage::forGroup(s, id) }))
+            }
+            items.push(W::btn("Runde spontan zusammenstellen", fn(v: String) { SuggestPage::spontaneous(s) }))
+            return Component::vbox(items).withStyle("gap:0.5rem;")
+        }
+    }
+}

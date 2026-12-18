@@ -1,0 +1,216 @@
+import recommend
+
+// The recommendation logic, without a database.
+class RecommenderTest
+{
+    fnc game(id: Int64, title: String, minP: Int64, maxP: Int64, optMin: Int64, optMax: Int64, owners: List<Int64>) -> RecGame
+    {
+        const g = new RecGame()
+        g.id = id
+        g.title = title
+        g.minPlayers = minP
+        g.maxPlayers = maxP
+        g.optMin = optMin
+        g.optMax = optMax
+        g.playTime = 60
+        g.owners = owners
+        return g
+    }
+
+    fnc member(id: Int64, name: String) -> RecMember
+    {
+        const m = new RecMember()
+        m.playerId = id
+        m.name = name
+        return m
+    }
+
+    fnc rating(gameId: Int64, playerId: Int64, stars: Int64) -> RecRating
+    {
+        const r = new RecRating()
+        r.gameId = gameId
+        r.playerId = playerId
+        r.stars = stars
+        return r
+    }
+
+    fnc options() -> RecOptions
+    {
+        const o = new RecOptions()
+        o.maxDuration = 0
+        o.onlyOwned = false
+        o.ignorePlayerCount = false
+        return o
+    }
+
+    fnc four() -> List<RecMember>
+    {
+        return [RecommenderTest::member(1, "Anna"), RecommenderTest::member(2, "Ben"), RecommenderTest::member(3, "Cem"), RecommenderTest::member(4, "Dana")]
+    }
+
+    fnc ids(recs: List<Recommendation>) -> String
+    {
+        var out = ""
+        for r in recs {
+            out = out + r.gameId.toString() + ";"
+        }
+        return out
+    }
+
+    @Test("games that do not fit the number of players are excluded")
+    fn excludesByPlayerCount() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Zu zweit", 2, 2, 0, 0, []), RecommenderTest::game(2, "Party", 5, 10, 0, 0, []), RecommenderTest::game(3, "Passt", 2, 5, 0, 0, [])]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), [], RecommenderTest::options())
+        return RecommenderTest::ids(recs) == "3;"
+    }
+
+    @Test("the exact player limits are inclusive")
+    fn limitsAreInclusive() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Min vier", 4, 6, 0, 0, []), RecommenderTest::game(2, "Max vier", 1, 4, 0, 0, [])]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), [], RecommenderTest::options())
+        return recs.len() == 2
+    }
+
+    @Test("an empty group gets no suggestions")
+    fn emptyGroup() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "A", 1, 4, 0, 0, [])]
+        return Recommender::recommend(games, [], [], RecommenderTest::options()).len() == 0
+    }
+
+    @Test("a game everybody likes beats a game with a higher average but one unhappy player")
+    fn consensusBeatsAverage() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Polarisierend", 2, 5, 0, 0, []), RecommenderTest::game(2, "Konsens", 2, 5, 0, 0, [])]
+        // Polarisierend: 5,5,5,2 -> avg 4.25, min 2. Konsens: 4,4,4,4 -> avg 4.0, min 4
+        const ratings = [
+            RecommenderTest::rating(1, 1, 5), RecommenderTest::rating(1, 2, 5), RecommenderTest::rating(1, 3, 5), RecommenderTest::rating(1, 4, 2),
+            RecommenderTest::rating(2, 1, 4), RecommenderTest::rating(2, 2, 4), RecommenderTest::rating(2, 3, 4), RecommenderTest::rating(2, 4, 4)
+        ]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), ratings, RecommenderTest::options())
+        return RecommenderTest::ids(recs) == "2;1;" && recs[1].avg10 > recs[0].avg10
+    }
+
+    @Test("a 1-star rating pushes a game down strongly")
+    fn vetoHalvesScore() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Mit Veto", 2, 5, 0, 0, []), RecommenderTest::game(2, "Ohne Veto", 2, 5, 0, 0, [])]
+        const ratings = [
+            RecommenderTest::rating(1, 1, 5), RecommenderTest::rating(1, 2, 5), RecommenderTest::rating(1, 3, 5), RecommenderTest::rating(1, 4, 1),
+            RecommenderTest::rating(2, 1, 3), RecommenderTest::rating(2, 2, 3), RecommenderTest::rating(2, 3, 3), RecommenderTest::rating(2, 4, 3)
+        ]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), ratings, RecommenderTest::options())
+        var warned = false
+        for w in recs[1].warnings {
+            if (w.contains("Dana spielt es nicht gerne")) {
+                warned = true
+            }
+        }
+        return RecommenderTest::ids(recs) == "2;1;" && warned
+    }
+
+    @Test("unrated games are neutral, not bad: an unrated game beats a game rated 2 stars by everybody")
+    fn unratedIsNeutral() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Unbeliebt", 2, 5, 0, 0, []), RecommenderTest::game(2, "Unbekannt", 2, 5, 0, 0, [])]
+        const ratings = [RecommenderTest::rating(1, 1, 2), RecommenderTest::rating(1, 2, 2), RecommenderTest::rating(1, 3, 2), RecommenderTest::rating(1, 4, 2)]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), ratings, RecommenderTest::options())
+        return RecommenderTest::ids(recs) == "2;1;" && recs[0].avg10 == -1 && recs[0].unratedCount == 4
+    }
+
+    @Test("one missing rating does not drag down a game the others love")
+    fn missingRatingIsNotAVeto() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Fast alle 5", 2, 5, 0, 0, []), RecommenderTest::game(2, "Alle 3", 2, 5, 0, 0, [])]
+        const ratings = [
+            RecommenderTest::rating(1, 1, 5), RecommenderTest::rating(1, 2, 5), RecommenderTest::rating(1, 3, 5),
+            RecommenderTest::rating(2, 1, 3), RecommenderTest::rating(2, 2, 3), RecommenderTest::rating(2, 3, 3), RecommenderTest::rating(2, 4, 3)
+        ]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), ratings, RecommenderTest::options())
+        return RecommenderTest::ids(recs) == "1;2;" && recs[0].minStars == 5 && recs[0].unratedCount == 1
+    }
+
+    @Test("the optimal player count wins when the taste is equal")
+    fn optimalCountWins() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Geht so", 2, 6, 2, 3, []), RecommenderTest::game(2, "Optimal", 2, 6, 4, 5, [])]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), [], RecommenderTest::options())
+        return RecommenderTest::ids(recs) == "2;1;" && recs[0].optimal && !recs[1].optimal
+    }
+
+    @Test("owning the game is a small bonus and can be required")
+    fn ownership() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Fremd", 2, 6, 0, 0, [99]), RecommenderTest::game(2, "Eigenes", 2, 6, 0, 0, [3])]
+        const all = Recommender::recommend(games, RecommenderTest::four(), [], RecommenderTest::options())
+        const o = RecommenderTest::options()
+        o.onlyOwned = true
+        const owned = Recommender::recommend(games, RecommenderTest::four(), [], o)
+        return RecommenderTest::ids(all) == "2;1;" && RecommenderTest::ids(owned) == "2;" && all[0].owned && !all[1].owned
+    }
+
+    @Test("the desired play time filters long games")
+    fn durationFilter() -> Bool
+    {
+        const shortGame = RecommenderTest::game(1, "Kurz", 2, 6, 0, 0, [])
+        shortGame.playTime = 30
+        const longGame = RecommenderTest::game(2, "Lang", 2, 6, 0, 0, [])
+        longGame.playTime = 180
+        const o = RecommenderTest::options()
+        o.maxDuration = 60
+        const recs = Recommender::recommend([shortGame, longGame], RecommenderTest::four(), [], o)
+        return RecommenderTest::ids(recs) == "1;" && Recommender::exclusionReason(longGame, RecommenderTest::four(), o) == "Dauert 180 Min."
+    }
+
+    @Test("ratings of people outside the group are ignored")
+    fn outsidersIgnored() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "A", 1, 6, 0, 0, [])]
+        const ratings = [RecommenderTest::rating(1, 42, 1), RecommenderTest::rating(1, 1, 4)]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), ratings, RecommenderTest::options())
+        return recs[0].ratedCount == 1 && recs[0].minStars == 4 && recs[0].warnings.len() > 0
+    }
+
+    @Test("the explanation names average, lowest rating, owners and fit")
+    fn explanation() -> Bool
+    {
+        const games = [RecommenderTest::game(7, "Erklärt", 2, 5, 4, 4, [2])]
+        const ratings = [RecommenderTest::rating(7, 1, 5), RecommenderTest::rating(7, 2, 4), RecommenderTest::rating(7, 3, 3), RecommenderTest::rating(7, 4, 4)]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), ratings, RecommenderTest::options())
+        const text = Recommender::join(recs[0].reasons)
+        return text.contains("Passt für 4 Spieler (2–5 möglich), optimal laut Angabe") && text.contains("Ø 4,0 ★ aus 4 von 4 Bewertungen") && text.contains("Niedrigste Bewertung: 3 ★ (Cem)") && text.contains("Im Besitz von Ben")
+    }
+
+    @Test("averages are rounded to one decimal")
+    fn averageRounding() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "A", 1, 6, 0, 0, [])]
+        // 5 + 4 + 4 = 13 / 3 = 4.333 -> 4,3 ; 5 + 5 + 4 = 14 / 3 = 4.667 -> 4,7
+        const a = Recommender::recommend(games, RecommenderTest::four(), [RecommenderTest::rating(1, 1, 5), RecommenderTest::rating(1, 2, 4), RecommenderTest::rating(1, 3, 4)], RecommenderTest::options())
+        const b = Recommender::recommend(games, RecommenderTest::four(), [RecommenderTest::rating(1, 1, 5), RecommenderTest::rating(1, 2, 5), RecommenderTest::rating(1, 3, 4)], RecommenderTest::options())
+        return a[0].avg10 == 43 && b[0].avg10 == 47 && Recommender::stars10(47) == "4,7"
+    }
+
+    @Test("favourites of a group ignore the player count")
+    fn favouritesIgnorePlayerCount() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Solo", 1, 1, 0, 0, []), RecommenderTest::game(2, "Party", 6, 12, 0, 0, [])]
+        const o = RecommenderTest::options()
+        o.ignorePlayerCount = true
+        const ratings = [RecommenderTest::rating(2, 1, 5), RecommenderTest::rating(2, 2, 5)]
+        const recs = Recommender::recommend(games, RecommenderTest::four(), ratings, o)
+        return RecommenderTest::ids(recs) == "2;1;"
+    }
+
+    @Test("scores stay within 0..1000 and ties are ordered by title")
+    fn boundsAndTies() -> Bool
+    {
+        const games = [RecommenderTest::game(1, "Beta", 1, 6, 0, 0, []), RecommenderTest::game(2, "alpha", 1, 6, 0, 0, [])]
+        const best = [RecommenderTest::rating(3, 1, 5), RecommenderTest::rating(3, 2, 5), RecommenderTest::rating(3, 3, 5), RecommenderTest::rating(3, 4, 5)]
+        const top = Recommender::recommend([RecommenderTest::game(3, "Top", 1, 6, 4, 4, [1])], RecommenderTest::four(), best, RecommenderTest::options())
+        const tie = Recommender::recommend(games, RecommenderTest::four(), [], RecommenderTest::options())
+        return top[0].score == 1000 && RecommenderTest::ids(tie) == "2;1;" && tie[0].score > 0
+    }
+}

@@ -1,0 +1,226 @@
+import tinox.core.db
+import domain
+
+namespace service
+{
+    // Read models for lists, cards and the dashboard: one query per table, joined in memory.
+    class Catalog
+    {
+        // gameId -> [sum of stars, number of ratings]
+        fnc ratingSums() -> Map<String, List<Int64>>
+        {
+            const m: Map<String, List<Int64>> = Map::new()
+            for row in DB::raw("SELECT game_id, SUM(stars) AS s, COUNT(*) AS n FROM rating GROUP BY game_id", []) {
+                m.insert(row["game_id"], [row["s"].toInt(), row["n"].toInt()])
+            }
+            return m
+        }
+
+        fnc avg10(sum: Int64, count: Int64) -> Int64
+        {
+            if (count == 0) {
+                return -1
+            }
+            return (sum * 20 + count) / (2 * count)
+        }
+
+        fnc rows(viewerPlayerId: Int64, mediaKey: String) -> List<GameRow>
+        {
+            const sums = Catalog::ratingSums()
+            const names = PlayerService::names()
+            const images = Media::gameImageIds()
+            const owners: Map<String, List<Int64>> = Map::new()
+            for o in DB::of(GameOwner).limit(10000).list() {
+                const k = o.gameId.toString()
+                if (!owners.contains(k)) {
+                    owners.insert(k, [])
+                }
+                owners.get(k).push(o.playerId)
+            }
+            const mine: Map<String, Int64> = Map::new()
+            for r in DB::of(Rating).filter(x => x.playerId == viewerPlayerId).limit(10000).list() {
+                mine.insert(r.gameId.toString(), r.stars)
+            }
+            var out: List<GameRow> = []
+            for g in GameService::all() {
+                out.push(Catalog::row(g, sums, names, images, owners, mine, mediaKey))
+            }
+            return out
+        }
+
+        fnc row(g: Game, sums: Map<String, List<Int64>>, names: Map<String, String>, images: Map<String, Int64>, owners: Map<String, List<Int64>>, mine: Map<String, Int64>, mediaKey: String) -> GameRow
+        {
+            const k = g.id.toString()
+            const r = new GameRow()
+            r.game = g
+            r.avg10 = -1
+            r.ratingCount = 0
+            if (sums.contains(k)) {
+                r.avg10 = Catalog::avg10(sums.get(k)[0], sums.get(k)[1])
+                r.ratingCount = sums.get(k)[1]
+            }
+            r.ownerIds = []
+            r.owners = []
+            if (owners.contains(k)) {
+                for p in owners.get(k) {
+                    r.ownerIds.push(p)
+                    r.owners.push(names.get(p.toString()))
+                }
+            }
+            r.myStars = 0
+            if (mine.contains(k)) {
+                r.myStars = mine.get(k)
+            }
+            r.imageUrl = g.coverUrl
+            if (images.contains(k)) {
+                r.imageUrl = Media::url("game", g.id, images.get(k), mediaKey)
+            }
+            return r
+        }
+
+        fnc row1(gameId: Int64, viewerPlayerId: Int64, mediaKey: String) -> GameRow
+        {
+            for r in Catalog::rows(viewerPlayerId, mediaKey) {
+                if (r.game.id == gameId) {
+                    return r
+                }
+            }
+            throw "Spiel nicht gefunden"
+        }
+
+        fnc matches(r: GameRow, q: GameQuery) -> Bool
+        {
+            const g = r.game
+            const term = q.search.trim().toLowerCase()
+            if (term.len() > 0) {
+                const hay = (g.title + " " + g.category + " " + g.description).toLowerCase()
+                if (!hay.contains(term)) {
+                    return false
+                }
+            }
+            if (q.category.len() > 0 && g.category != q.category) {
+                return false
+            }
+            if (q.players > 0 && (q.players < g.minPlayers || q.players > g.maxPlayers)) {
+                return false
+            }
+            return Catalog::matchesNumbers(r, q)
+        }
+
+        fnc matchesNumbers(r: GameRow, q: GameQuery) -> Bool
+        {
+            if (q.maxDuration > 0 && r.game.playTime > q.maxDuration) {
+                return false
+            }
+            if (q.complexity > 0 && r.game.complexity != q.complexity) {
+                return false
+            }
+            if (q.ownerId > 0 && !r.ownerIds.contains(q.ownerId)) {
+                return false
+            }
+            return true
+        }
+
+        fnc search(rows: List<GameRow>, q: GameQuery) -> List<GameRow>
+        {
+            var hits: List<GameRow> = []
+            for r in rows {
+                if (Catalog::matches(r, q)) {
+                    hits.push(r)
+                }
+            }
+            return Catalog::sort(hits, q.sort)
+        }
+
+        // true when a comes before b
+        fnc before(a: GameRow, b: GameRow, sort: String) -> Bool
+        {
+            if (sort == "rating" && a.avg10 != b.avg10) {
+                return a.avg10 > b.avg10
+            }
+            if (sort == "newest" && a.game.createdAt != b.game.createdAt) {
+                return a.game.createdAt > b.game.createdAt
+            }
+            if (sort == "duration" && a.game.playTime != b.game.playTime) {
+                return a.game.playTime < b.game.playTime
+            }
+            if (sort == "complexity" && a.game.complexity != b.game.complexity) {
+                return a.game.complexity < b.game.complexity
+            }
+            return a.game.title.toLowerCase() < b.game.title.toLowerCase()
+        }
+
+        // Merge sort, stable.
+        fnc sort(items: List<GameRow>, sort: String) -> List<GameRow>
+        {
+            if (items.len() <= 1) {
+                return items
+            }
+            const mid = items.len() / 2
+            var left: List<GameRow> = []
+            var right: List<GameRow> = []
+            for i in 0..items.len() {
+                if (i < mid) {
+                    left.push(items[i])
+                } else {
+                    right.push(items[i])
+                }
+            }
+            return Catalog::merge(Catalog::sort(left, sort), Catalog::sort(right, sort), sort)
+        }
+
+        fnc merge(a: List<GameRow>, b: List<GameRow>, sort: String) -> List<GameRow>
+        {
+            var out: List<GameRow> = []
+            var i: Int64 = 0
+            var j: Int64 = 0
+            while (i < a.len() || j < b.len()) {
+                const takeB = i >= a.len() || (j < b.len() && Catalog::before(b[j], a[i], sort))
+                if (takeB) {
+                    out.push(b[j])
+                    j = j + 1
+                } else {
+                    out.push(a[i])
+                    i = i + 1
+                }
+            }
+            return out
+        }
+
+        fnc topRated(rows: List<GameRow>, n: Int64) -> List<GameRow>
+        {
+            var rated: List<GameRow> = []
+            for r in Catalog::sort(rows, "rating") {
+                if (r.ratingCount > 0 && rated.len() < n) {
+                    rated.push(r)
+                }
+            }
+            return rated
+        }
+
+        fnc newest(rows: List<GameRow>, n: Int64) -> List<GameRow>
+        {
+            var out: List<GameRow> = []
+            for r in Catalog::sort(rows, "newest") {
+                if (out.len() < n) {
+                    out.push(r)
+                }
+            }
+            return out
+        }
+
+        // Games the viewer rated 4 or 5 stars, best first.
+        fnc favourites(rows: List<GameRow>, n: Int64) -> List<GameRow>
+        {
+            var out: List<GameRow> = []
+            for stars in [5, 4] {
+                for r in Catalog::sort(rows, "rating") {
+                    if (r.myStars == stars && out.len() < n) {
+                        out.push(r)
+                    }
+                }
+            }
+            return out
+        }
+    }
+}

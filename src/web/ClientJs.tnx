@@ -1,0 +1,75 @@
+import tinox.core.ui
+
+namespace web
+{
+    // The Tinox-UI client with one fix: on an in-place update it re-applies an element's id and
+    // tooltip only when the new tree sets them, so an element that loses its styling id (or tooltip)
+    // kept the old one. Both update paths now remove a stale id/title. See also boxBuild().
+    class ClientJs
+    {
+        fnc staleIdOld() -> String
+        {
+            return "    if (props.domId !== undefined) {\n      el.id = props.domId;\n    }\n  }"
+        }
+
+        fnc staleIdNew() -> String
+        {
+            return "    if (props.domId !== undefined) {\n      el.id = props.domId;\n    } else if (el.id) {\n      el.removeAttribute(\"id\");\n    }\n    if (props.tooltip === undefined && el.title) {\n      el.removeAttribute(\"title\");\n    }\n  }"
+        }
+
+        fnc jsOld() -> String
+        {
+            return "      if (props.domId !== undefined) {\n        el.id = props.domId;\n      }\n      return;"
+        }
+
+        fnc jsNew() -> String
+        {
+            return "      if (props.domId !== undefined) {\n        el.id = props.domId;\n      } else if (el.id) {\n        el.removeAttribute(\"id\");\n      }\n      return;"
+        }
+
+        // VBox/HBox get their flex layout as inline style in build(); an in-place update replaced the
+        // whole style attribute with the app style only, so a reused box lost display:flex.
+        fnc boxBuild(dir: String) -> String
+        {
+            return "el.style.flexDirection = \"" + dir + "\";\n        el.style.gap = \"0.5rem\";\n"
+        }
+
+        fnc boxBuildNew(dir: String) -> String
+        {
+            return ClientJs::boxBuild(dir) + "        el.setAttribute(\"data-tinox-box\", \"" + dir + "\");\n"
+        }
+
+        fnc styleOld() -> String
+        {
+            return "    el.setAttribute(\"style\", props.style || \"\");\n    // setAttribute(\"style\") above wipes"
+        }
+
+        fnc styleNew() -> String
+        {
+            return "    el.setAttribute(\"style\", props.style || \"\");\n    if (el.getAttribute(\"data-tinox-box\")) {\n      el.setAttribute(\"style\", \"display: flex; flex-direction: \" + el.getAttribute(\"data-tinox-box\") + \"; gap: 0.5rem;\" + (props.style ? \";\" + props.style : \"\"));\n    }\n    // setAttribute(\"style\") above wipes"
+        }
+
+        // An in-place update of a Select only set its value, never its options: a reused <select>
+        // kept the options of the previous page and showed an empty choice.
+        fnc selectOld() -> String
+        {
+            return "      case \"SELECT\":\n        if (props.selected !== undefined) el.value = props.selected;\n        break;"
+        }
+
+        fnc selectNew() -> String
+        {
+            return "      case \"SELECT\":\n        if (props.options !== undefined) {\n          var wantOpts = props.options.split(\"|\").filter(function (s) { return s.length > 0; });\n          var haveOpts = Array.prototype.map.call(el.options, function (o) { return o.value; });\n          if (haveOpts.join(\"|\") !== wantOpts.join(\"|\")) {\n            while (el.firstChild) el.removeChild(el.firstChild);\n            for (var wi = 0; wi < wantOpts.length; wi++) {\n              var wOpt = document.createElement(\"option\");\n              wOpt.value = wantOpts[wi];\n              wOpt.textContent = wantOpts[wi];\n              el.appendChild(wOpt);\n            }\n          }\n        }\n        if (props.selected !== undefined) el.value = props.selected;\n        break;"
+        }
+
+        fnc patched() -> String
+        {
+            const js = Assets::clientJs()
+            const ok = js.contains(ClientJs::staleIdOld()) && js.contains(ClientJs::jsOld()) && js.contains(ClientJs::styleOld()) && js.contains(ClientJs::selectOld()) && js.contains(ClientJs::boxBuild("column")) && js.contains(ClientJs::boxBuild("row"))
+            if (!ok) {
+                println("Warnung: ui.js hat sich geändert, die Client-Korrekturen greifen nicht")
+                return js
+            }
+            return js.replace(ClientJs::staleIdOld(), ClientJs::staleIdNew()).replace(ClientJs::jsOld(), ClientJs::jsNew()).replace(ClientJs::styleOld(), ClientJs::styleNew()).replace(ClientJs::selectOld(), ClientJs::selectNew()).replace(ClientJs::boxBuild("column"), ClientJs::boxBuildNew("column")).replace(ClientJs::boxBuild("row"), ClientJs::boxBuildNew("row"))
+        }
+    }
+}

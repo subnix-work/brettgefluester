@@ -1,0 +1,153 @@
+import tinox.core.ui
+import service
+import recommend
+
+namespace ui
+{
+    class SuggestPage
+    {
+        fnc forGroup(s: Session, groupId: Int64) -> Nothing
+        {
+            GroupService::find(groupId)
+            s.sugGroupId = groupId
+            s.sugPlayers = GroupService::memberIds(groupId)
+            Router::go(s, "suggest", "/vorschlaege")
+            s.notice = ""
+        }
+
+        fnc spontaneous(s: Session) -> Nothing
+        {
+            s.sugGroupId = 0
+            if (s.sugPlayers.len() == 0 && s.actor.playerId > 0) {
+                s.sugPlayers = [s.actor.playerId]
+            }
+            Router::go(s, "suggest", "/vorschlaege")
+            s.notice = ""
+        }
+
+        fnc pickGroup(s: Session, value: String) -> Nothing
+        {
+            const id = W::num(value)
+            s.sugGroupId = id
+            if (id > 0) {
+                s.sugPlayers = GroupService::memberIds(id)
+            }
+        }
+
+        fnc pickPlayers(s: Session, ids: List<Int64>) -> Nothing
+        {
+            s.sugPlayers = ids
+            s.sugGroupId = 0
+        }
+
+        fnc saveGroup(s: Session) -> Nothing
+        {
+            if (s.sugPlayers.len() == 0) {
+                throw "Wähle zuerst Spieler aus"
+            }
+            const g = GroupService::save(0, s.sugSaveName, "SPONTAN", s.sugPlayers)
+            s.sugGroupId = g.id
+            s.sugSaveName = ""
+            s.ok("Die spontane Gruppe „" + g.name + "“ wurde gespeichert.")
+        }
+
+        fnc groupChoice(s: Session) -> Component
+        {
+            var labels: List<String> = ["— eigene Auswahl —"]
+            var ids: List<String> = ["0"]
+            for g in GroupService::list() {
+                labels.push(g.name + " (" + GroupService::kindName(g.kind) + ")")
+                ids.push(g.id.toString())
+            }
+            return W::choice(labels, ids, s.sugGroupId.toString(), fn(v: String) { SuggestPage::pickGroup(s, v) })
+        }
+
+        fnc controls(s: Session) -> Component
+        {
+            const durations = [30, 45, 60, 90, 120, 180, 240]
+            var save = Component::none()
+            if (s.sugGroupId == 0 && s.sugPlayers.len() > 0) {
+                save = Component::hbox([
+                    W::field("Als spontane Gruppe speichern", Component::textField(s.sugSaveName, fn(v: String) { s.sugSaveName = v }).withDomId("bg-sug-name")),
+                    W::btn2("Speichern", fn(v: String) { SuggestPage::saveGroup(s) })
+                ]).withStyle("align-items:flex-end;flex-wrap:wrap;")
+            }
+            return Component::vbox([
+                Component::hbox([
+                    W::field("Gruppe", SuggestPage::groupChoice(s)),
+                    W::field("Gewünschte Spieldauer", W::choice(GamesPage::numbers("höchstens ", durations, " Min."), GamesPage::values(durations), s.sugMaxDuration.toString(), fn(v: String) { s.sugMaxDuration = W::num(v) })),
+                    W::field("Nur eigene Spiele", Component::hbox([Component::checkbox(s.sugOnlyOwned, fn(v: String) { s.sugOnlyOwned = v == "true" }).withDomId("bg-sug-owned"), Component::label("nur Spiele, die jemand aus der Runde besitzt")]).withStyle("align-items:center;"))
+                ]).withDomId("bg-formgrid-sug"),
+                W::field("Wer spielt mit? (" + s.sugPlayers.len().toString() + " Spieler)", W::playerChecks(PlayerService::list(), s.sugPlayers, fn(ids: List<Int64>) { SuggestPage::pickPlayers(s, ids) })),
+                save
+            ]).withStyle("gap:1rem;")
+        }
+
+        fnc render(s: Session) -> Component
+        {
+            var items: List<Component> = [
+                W::pageHead("Spielvorschläge", []),
+                W::muted("Wähle eine Gruppe oder stelle die Runde zusammen. Vorgeschlagen werden nur Spiele, die zur Spieleranzahl passen – sortiert danach, wie gut sie allen gefallen, nicht nur nach dem Durchschnitt."),
+                W::panel("", SuggestPage::controls(s))
+            ]
+            if (s.sugPlayers.len() == 0) {
+                items.push(W::empty("Wähle mindestens einen Spieler aus."))
+                return Component::vbox(items).withStyle("gap:1rem;")
+            }
+            const recs = Suggestions::forPlayers(s.sugPlayers, s.sugMaxDuration, s.sugOnlyOwned)
+            const total = GameService::count()
+            items.push(Component::heading(recs.len().toString() + " passende Spiele", 3))
+            if (total > recs.len()) {
+                items.push(W::muted((total - recs.len()).toString() + " weitere Spiele passen nicht zur Spieleranzahl, zur Spieldauer oder zum Besitzfilter."))
+            }
+            items.push(SuggestPage::results(s, recs))
+            return Component::vbox(items).withStyle("gap:1rem;")
+        }
+
+        fnc results(s: Session, recs: List<Recommendation>) -> Component
+        {
+            if (recs.len() == 0) {
+                return W::empty("Kein Spiel passt zu dieser Runde. Probiere eine andere Spieldauer oder schalte „Nur eigene Spiele“ aus.")
+            }
+            const rows = Catalog::rows(0, s.mediaKey)
+            var cards: List<Component> = []
+            var rank = 0
+            for rec in recs {
+                rank = rank + 1
+                for r in rows {
+                    if (r.game.id == rec.gameId) {
+                        cards.push(SuggestPage::card(s, rec, r, rank))
+                    }
+                }
+            }
+            return Component::vbox(cards).withStyle("gap:0.9rem;")
+        }
+
+        fnc card(s: Session, rec: Recommendation, r: GameRow, rank: Int64) -> Component
+        {
+            var why: List<Component> = []
+            for line in rec.reasons {
+                why.push(Component::label(line).withDomId("bg-reason"))
+            }
+            for line in rec.warnings {
+                why.push(Component::label(line).withDomId("bg-warning"))
+            }
+            var badge = Component::none()
+            if (rec.optimal) {
+                badge = W::pill("optimale Spieleranzahl", "ok")
+            }
+            const head = Component::hbox([
+                Component::vbox([
+                    W::link(s, rank.toString() + ". " + r.game.title, "/spiele/" + r.game.id.toString()).withStyle("font-size:1.15rem;font-weight:600;padding:0;"),
+                    GameCards::meta(r)
+                ]).withStyle("gap:0.2rem;flex:1 1 auto;min-width:0;"),
+                Component::vbox([Component::label((rec.score / 10).toString() + " %").withDomId("bg-score"), W::muted("Passung")]).withStyle("gap:0;align-items:flex-end;")
+            ]).withStyle("gap:1rem;align-items:flex-start;")
+            const body = Component::hbox([
+                W::cover(r.game.title, r.imageUrl, "-sug").withStyle("width:110px;aspect-ratio:4/3;border-radius:10px;font-size:2rem;flex:0 0 auto;"),
+                Component::vbox([head, badge, Component::vbox(why).withStyle("gap:0.15rem;")]).withStyle("gap:0.5rem;flex:1 1 auto;min-width:0;")
+            ]).withStyle("gap:1rem;align-items:flex-start;flex-wrap:wrap;")
+            return Component::vbox([body]).withDomId("bg-panel-rec-" + r.game.id.toString())
+        }
+    }
+}

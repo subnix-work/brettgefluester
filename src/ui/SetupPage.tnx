@@ -1,0 +1,23 @@
+import tinox.core.ui
+
+namespace ui
+{
+    // Shown only while no account exists and BG_ALLOW_WEB_SETUP is not "false".
+    class SetupPage
+    {
+        fnc render(s: Session) -> Component
+        {
+            const form = Component::vbox([
+                W::field("Benutzername", Component::textField(s.setupName, fn(v: String) { s.setupName = v }).withDomId("bg-setup-name")),
+                W::field("Passwort (mindestens 8 Zeichen)", Component::passwordField(s.setupPassword, fn(v: String) { s.setupPassword = v }).withDomId("bg-setup-password")),
+                W::field("Passwort wiederholen", Component::passwordField(s.setupPassword2, fn(v: String) { s.setupPassword2 = v }).withDomId("bg-setup-password2")),
+                Component::button("Administrator anlegen", fn(v: String) { Auth::setup(s) }).withDomId("bg-submit-setup")
+            ]).withDomId("bg-form-setup").withStyle("gap:0.9rem;")
+            return Component::vbox([
+                Component::heading("🎲 Willkommen", 1),
+                W::muted("Es gibt noch kein Benutzerkonto. Lege jetzt das erste Administratorkonto an. Weitere Konten verwaltest du danach unter „Benutzer“."),
+                W::panel("Ersteinrichtung", form)
+            ]).withDomId("bg-login")
+        }
+    }
+}

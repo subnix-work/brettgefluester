@@ -1,0 +1,93 @@
+import tinox.core.db
+import domain
+import recommend
+
+namespace service
+{
+    // Loads the data for the recommender from the database.
+    class Suggestions
+    {
+        fnc members(playerIds: List<Int64>) -> List<RecMember>
+        {
+            var out: List<RecMember> = []
+            for p in PlayerService::list() {
+                if (playerIds.contains(p.id)) {
+                    const m = new RecMember()
+                    m.playerId = p.id
+                    m.name = p.name
+                    out.push(m)
+                }
+            }
+            return out
+        }
+
+        fnc games() -> List<RecGame>
+        {
+            const owners: Map<String, List<Int64>> = Map::new()
+            for o in DB::of(GameOwner).limit(10000).list() {
+                const k = o.gameId.toString()
+                if (!owners.contains(k)) {
+                    owners.insert(k, [])
+                }
+                owners.get(k).push(o.playerId)
+            }
+            var out: List<RecGame> = []
+            for g in GameService::all() {
+                const r = new RecGame()
+                r.id = g.id
+                r.title = g.title
+                r.minPlayers = g.minPlayers
+                r.maxPlayers = g.maxPlayers
+                r.optMin = g.optMin
+                r.optMax = g.optMax
+                r.playTime = g.playTime
+                r.owners = []
+                if (owners.contains(g.id.toString())) {
+                    r.owners = owners.get(g.id.toString())
+                }
+                out.push(r)
+            }
+            return out
+        }
+
+        fnc ratings(playerIds: List<Int64>) -> List<RecRating>
+        {
+            var out: List<RecRating> = []
+            for r in RatingService::all() {
+                if (playerIds.contains(r.playerId)) {
+                    const x = new RecRating()
+                    x.gameId = r.gameId
+                    x.playerId = r.playerId
+                    x.stars = r.stars
+                    out.push(x)
+                }
+            }
+            return out
+        }
+
+        fnc forPlayers(playerIds: List<Int64>, maxDuration: Int64, onlyOwned: Bool) -> List<Recommendation>
+        {
+            const o = new RecOptions()
+            o.maxDuration = maxDuration
+            o.onlyOwned = onlyOwned
+            o.ignorePlayerCount = false
+            return Recommender::recommend(Suggestions::games(), Suggestions::members(playerIds), Suggestions::ratings(playerIds), o)
+        }
+
+        // Favourite games of a group: taste only, only games somebody in the group has rated.
+        fnc favourites(playerIds: List<Int64>, n: Int64) -> List<Recommendation>
+        {
+            const o = new RecOptions()
+            o.maxDuration = 0
+            o.onlyOwned = false
+            o.ignorePlayerCount = true
+            var out: List<Recommendation> = []
+            for r in Recommender::recommend(Suggestions::games(), Suggestions::members(playerIds), Suggestions::ratings(playerIds), o) {
+                if (r.ratedCount > 0 && r.minStars >= 3 && out.len() < n) {
+                    out.push(r)
+                }
+            }
+            return out
+        }
+    }
+}

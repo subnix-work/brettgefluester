@@ -1,0 +1,150 @@
+import tinox.core.ui
+import service
+
+namespace ui
+{
+    // Everything one browser tab sees and types. The UI tree is rebuilt from it after every event.
+    class Session
+    {
+        var conn: Int64
+        var started: Bool
+        var token: String
+        var actor: Actor
+        var mediaKey: String
+        var theme: String
+        // instruction for the browser: "set:<token>", "clear" or ""
+        var store: String
+        var page: String
+        var path: String
+        var notice: String
+        var noticeKind: String
+        var handlers: Map<String, fnc(String) -> Nothing>
+        // last rendered tree and id counter for diff rendering
+        var root: Component
+        var idCounter: Int64
+
+        // sign-in and first setup
+        var loginName: String
+        var loginPassword: String
+        var setupName: String
+        var setupPassword: String
+        var setupPassword2: String
+
+        // game list
+        var query: GameQuery
+        var view: String
+
+        // game detail and form
+        var gameId: Int64
+        var ratePlayerId: Int64
+        var form: GameForm
+        var editId: Int64
+
+        // players
+        var playerId: Int64
+        var newPlayerName: String
+        var renameValue: String
+
+        // groups
+        var groupId: Int64
+        var groupName: String
+        var groupKind: String
+        var groupMembers: List<Int64>
+
+        // suggestions
+        var sugPlayers: List<Int64>
+        var sugGroupId: Int64
+        var sugMaxDuration: Int64
+        var sugOnlyOwned: Bool
+        var sugSaveName: String
+
+        // user administration
+        var nuName: String
+        var nuPassword: String
+        var nuRole: String
+        var nuPlayerId: Int64
+        var pwUserId: Int64
+        var pwValue: String
+
+        // profile
+        var oldPw: String
+        var newPw: String
+        var newPw2: String
+
+        // confirmation dialog: the action key runs when the user confirms
+        var confirmOpen: Bool
+        var confirmText: String
+        var confirmAction: String
+        var confirmTarget: Int64
+
+        fnc create(conn: Int64) -> Session
+        {
+            const s = new Session()
+            s.conn = conn
+            s.started = false
+            s.token = ""
+            s.actor = new Actor()
+            s.actor.role = ""
+            s.actor.username = ""
+            s.mediaKey = ""
+            s.theme = "light"
+            s.store = ""
+            s.page = "login"
+            s.path = "/"
+            s.handlers = Map::new()
+            s.query = GameQuery::all()
+            s.view = "cards"
+            s.form = GameForm::blank()
+            s.groupMembers = []
+            s.sugPlayers = []
+            s.groupKind = "FEST"
+            s.nuRole = "USER"
+            Session::clearInputs(s)
+            return s
+        }
+
+        fnc clearInputs(s: Session) -> Nothing
+        {
+            s.notice = ""
+            s.noticeKind = "info"
+            s.loginName = ""
+            s.loginPassword = ""
+            s.setupName = ""
+            s.setupPassword = ""
+            s.setupPassword2 = ""
+            s.newPlayerName = ""
+            s.renameValue = ""
+            s.groupName = ""
+            s.sugSaveName = ""
+            s.nuName = ""
+            s.nuPassword = ""
+            s.nuPlayerId = 0
+            s.pwUserId = 0
+            s.pwValue = ""
+            s.oldPw = ""
+            s.newPw = ""
+            s.newPw2 = ""
+            s.confirmOpen = false
+            s.confirmText = ""
+            s.confirmAction = ""
+            s.confirmTarget = 0
+        }
+
+        fn signedIn() -> Bool
+        {
+            return this.actor.userId > 0
+        }
+
+        fn ok(message: String) -> Nothing
+        {
+            this.notice = message
+            this.noticeKind = "success"
+        }
+
+        fn fail(message: String) -> Nothing
+        {
+            this.notice = message
+            this.noticeKind = "error"
+        }
+    }
+}

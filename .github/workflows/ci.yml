@@ -33,7 +33,7 @@ jobs:
       # Tests refuse to run against a database whose name does not end in _test.
       PGDATABASE: brettgefluester_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install Tinox
         run: scripts/install-tinox.sh
       - name: Install dependencies
@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Create .env for the run
         run: |
           cp .env.example .env

@@ -113,7 +113,7 @@ a { text-decoration: none; }
 [id^="bg-pill-ok"] { background: rgba(46,125,79,0.14); color: var(--tinox-success); }
 [id^="bg-pill-warn"] { background: rgba(200,150,0,0.16); color: var(--bg-warn); }
 [id^="bg-stars"] { color: var(--bg-star); letter-spacing: 0.05em; font-size: 1.05rem; white-space: nowrap; }
-[id^="bg-stars-none"] { color: var(--bg-star-off); }
+[id^="bg-stars-none"] { color: var(--bg-star-off); white-space: normal; letter-spacing: 0; font-size: 0.95rem; }
 [id^="bg-rate"] { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem !important; }
 [id^="bg-rate"] button {
   min-height: 40px; min-width: 40px; padding: 0 0.35rem; font-size: 1.6rem; line-height: 1;

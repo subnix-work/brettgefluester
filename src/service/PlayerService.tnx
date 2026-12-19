@@ -58,6 +58,9 @@ namespace service
             if (!actor.isAdmin()) {
                 throw "Nur Administratoren dürfen Spieler löschen"
             }
+            if (PlayerService::hasAccount(id)) {
+                throw "Der Spieler gehört zu einem Benutzerkonto; lösche zuerst das Konto"
+            }
             DB::of(Player).delete(PlayerService::find(id))
         }
 
@@ -86,6 +89,16 @@ namespace service
                 ids.push(m.groupId)
             }
             return ids
+        }
+
+        // True when the player has no ratings, games, groups or picture yet.
+        fnc unused(playerId: Int64) -> Bool
+        {
+            const ratings = DB::of(Rating).filter(x => x.playerId == playerId).count()
+            const games = DB::of(GameOwner).filter(x => x.playerId == playerId).count()
+            const groups = DB::of(GroupMember).filter(x => x.playerId == playerId).count()
+            const pics = DB::of(PlayerImage).filter(x => x.playerId == playerId).count()
+            return ratings + games + groups + pics == 0
         }
 
         fnc hasAccount(playerId: Int64) -> Bool

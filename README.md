@@ -88,7 +88,7 @@ Zwei Wege:
 - **Im Browser** (Standard): Solange es kein Konto gibt, zeigt die App eine Einrichtungsseite. Dort legst du Benutzername und Passwort (mindestens 8 Zeichen) des ersten Administrators fest. Sobald ein Konto existiert, ist die Seite gesperrt.
 - **Per Umgebungsvariable**: `BG_ADMIN_USERNAME` und `BG_ADMIN_PASSWORD` in `.env` setzen. Beim Start wird der Administrator angelegt, falls es noch keinen gibt. Danach kannst du die Variablen wieder leeren. Mit `BG_ALLOW_WEB_SETUP=false` ist die Einrichtung im Browser ganz abgeschaltet.
 
-Weitere Konten legen Administratoren unter **Benutzer** an. Dort verknüpfen sie Konten auch mit Spielern. Ein verknüpftes Konto bewertet für seinen Spieler; Spieler ohne Konto können von allen angemeldeten Benutzern mitbewertet werden. Löschen von Spielen, Spielern und Konten ist Administratoren vorbehalten.
+Weitere Konten legen Administratoren unter **Benutzer** an. **Jedes Konto ist zugleich ein Spieler:** Beim Anlegen entsteht automatisch ein Spieler mit dem Benutzernamen; gibt es schon einen gleichnamigen Spieler ohne Konto, wird dieser übernommen. Alternativ wählt der Administrator beim Anlegen oder später einen vorhandenen Spieler ohne Konto aus (ein dabei ersetzter, noch unbenutzter Spieler wird entfernt). Ein Konto bewertet für seinen Spieler; Spieler ohne Konto (z. B. Gäste) können von allen angemeldeten Benutzern mitbewertet werden. Spieler mit Konto lassen sich erst löschen, wenn das Konto gelöscht ist; beim Löschen eines Kontos bleibt der Spieler mit seinen Bewertungen erhalten. Löschen von Spielen, Spielern und Konten ist Administratoren vorbehalten.
 
 ## Hinter einem Reverse-Proxy (HTTPS)
 
@@ -118,7 +118,7 @@ Das Schema wird beim Start automatisch über Changesets in `migrations/changelog
 | `app_user` | Benutzerkonten: Benutzername (eindeutig), Passwort-Hash, Salt, Rolle (`ADMIN`/`USER`), aktiv |
 | `user_session` | Anmeldungen: Token-Hash, Konto, Ablaufzeit |
 | `player` | Spieler (mit oder ohne Konto) |
-| `user_player` | Verknüpfung Konto ↔ Spieler (je höchstens eine) |
+| `user_player` | Verknüpfung Konto ↔ Spieler (jedes Konto genau einen Spieler) |
 | `game` | Spiele mit allen Angaben (Spieleranzahl, optimal von/bis, Dauer, Alter, Kategorie, Schwierigkeit, BGG-Link) |
 | `game_owner` | Besitz: Spiel ↔ Spieler (n:m) |
 | `rating` | Bewertungen 1–5, eindeutig pro Spiel und Spieler |

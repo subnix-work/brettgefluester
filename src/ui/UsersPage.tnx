@@ -48,22 +48,41 @@ namespace ui
         fnc link(s: Session, userId: Int64, value: String) -> Nothing
         {
             UserService::linkPlayer(s.actor, userId, W::num(value))
-            s.ok("Die Verknüpfung wurde gespeichert.")
+            s.ok("Der Spieler des Kontos wurde geändert.")
         }
 
-        fnc playerLabels(players: List<Player>) -> List<String>
+        // Players without an account, plus the account's own player (current > 0).
+        // For a new account (current = 0) the first entry creates a player named after the account.
+        fnc freePlayers(players: List<Player>, current: Int64) -> List<Player>
         {
-            var labels: List<String> = ["— kein Spieler —"]
+            var free: List<Player> = []
             for p in players {
+                if (p.id == current || !PlayerService::hasAccount(p.id)) {
+                    free.push(p)
+                }
+            }
+            return free
+        }
+
+        fnc playerLabels(players: List<Player>, current: Int64) -> List<String>
+        {
+            var labels: List<String> = []
+            if (current == 0) {
+                labels.push("— neuer Spieler mit dem Benutzernamen —")
+            }
+            for p in UsersPage::freePlayers(players, current) {
                 labels.push(p.name)
             }
             return labels
         }
 
-        fnc playerIds(players: List<Player>) -> List<String>
+        fnc playerIds(players: List<Player>, current: Int64) -> List<String>
         {
-            var ids: List<String> = ["0"]
-            for p in players {
+            var ids: List<String> = []
+            if (current == 0) {
+                ids.push("0")
+            }
+            for p in UsersPage::freePlayers(players, current) {
                 ids.push(p.id.toString())
             }
             return ids
@@ -80,7 +99,7 @@ namespace ui
                     W::field("Benutzername", Component::textField(s.nuName, fn(v: String) { s.nuName = v }).withDomId("bg-nu-name")),
                     W::field("Startpasswort (min. 8 Zeichen)", Component::passwordField(s.nuPassword, fn(v: String) { s.nuPassword = v }).withDomId("bg-nu-password")),
                     W::field("Rolle", W::choice(["Benutzer", "Administrator"], ["USER", "ADMIN"], s.nuRole, fn(v: String) { s.nuRole = v })),
-                    W::field("Verknüpfter Spieler", W::choice(UsersPage::playerLabels(players), UsersPage::playerIds(players), s.nuPlayerId.toString(), fn(v: String) { s.nuPlayerId = W::num(v) }))
+                    W::field("Spieler", W::choice(UsersPage::playerLabels(players, 0), UsersPage::playerIds(players, 0), s.nuPlayerId.toString(), fn(v: String) { s.nuPlayerId = W::num(v) }))
                 ]).withDomId("bg-formgrid-user"),
                 W::actions([W::btn("Konto anlegen", fn(v: String) { UsersPage::create(s) }).withDomId("bg-submit-user")])
             ]).withStyle("gap:1rem;")
@@ -110,8 +129,9 @@ namespace ui
             if (!u.active) {
                 lockLabel = "Entsperren"
             }
+            const current = UserService::playerOf(u.id)
             var actions: List<Component> = [
-                W::choice(UsersPage::playerLabels(players), UsersPage::playerIds(players), UserService::playerOf(u.id).toString(), fn(v: String) { UsersPage::link(s, id, v) }).withTooltip("Verknüpfter Spieler"),
+                W::choice(UsersPage::playerLabels(players, current), UsersPage::playerIds(players, current), current.toString(), fn(v: String) { UsersPage::link(s, id, v) }).withTooltip("Spieler dieses Kontos"),
                 W::small("Rolle wechseln", fn(v: String) { UsersPage::toggleRole(s, u) }).withDomId("bg-btn-secondary-role"),
                 W::small(lockLabel, fn(v: String) { UsersPage::toggleActive(s, u) }).withDomId("bg-btn-secondary-lock"),
                 W::small("Passwort setzen", fn(v: String) { s.pwUserId = id }).withDomId("bg-btn-secondary-pw")

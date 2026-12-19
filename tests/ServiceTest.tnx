@@ -130,6 +130,66 @@ class ServiceTest
         return p.name == "Mia" && dup.contains("schon einen Spieler") && empty.contains("nicht leer") && linked
     }
 
+    @Test("players: every account is a player; same-name players are taken over, unused ones replaced")
+    fn accountIsPlayer() -> Bool
+    {
+        TestDb::reset()
+        const chef = UserService::createUnchecked("chef", "geheim-123", "ADMIN")
+        const admin = UserService::actorFor(chef)
+        const auto = UserService::playerOf(chef.id) > 0 && PlayerService::find(UserService::playerOf(chef.id)).name == "chef"
+        const lea = PlayerService::create("Lea")
+        const u = UserService::create(admin, "lea", "passwort-1", "USER", 0)
+        const takenOver = UserService::playerOf(u.id) == lea.id && PlayerService::count() == 2
+        var unlink = ""
+        try {
+            UserService::linkPlayer(admin, u.id, 0)
+        } catch (e: String) {
+            unlink = e
+        }
+        var del = ""
+        try {
+            PlayerService::delete(admin, lea.id)
+        } catch (e: String) {
+            del = e
+        }
+        const tom = UserService::create(admin, "tom", "passwort-1", "USER", 0)
+        const autoTom = UserService::playerOf(tom.id)
+        const free = PlayerService::create("Thomas")
+        UserService::linkPlayer(admin, tom.id, free.id)
+        var gone = false
+        try {
+            PlayerService::find(autoTom)
+        } catch (e: String) {
+            gone = true
+        }
+        var stolen = ""
+        try {
+            UserService::create(admin, "x-user", "passwort-1", "USER", lea.id)
+        } catch (e: String) {
+            stolen = e
+        }
+        const noOrphan = DB::of(AppUser).filter(x => x.username == "x-user").count() == 0
+        const guarded = unlink.contains("Jedes Konto") && del.contains("Benutzerkonto") && stolen.contains("anderen Konto")
+        return auto && takenOver && guarded && UserService::playerOf(tom.id) == free.id && gone && noOrphan
+    }
+
+    @Test("catalog: search matches title and category anywhere, the description at word starts")
+    fn searchText() -> Bool
+    {
+        const g = new Game()
+        g.title = "EXIT: Die Station"
+        g.category = "Escape Room"
+        g.description = "Komplexität geschätzt (Polarforschung), sehr spannend."
+        const other = new Game()
+        other.title = "Lotto"
+        other.category = "Kinderspiel"
+        other.description = "Komplexität geschätzt."
+        const titleHit = Catalog::textMatches(g, "xit") && Catalog::textMatches(g, "room")
+        const wordHit = Catalog::textMatches(g, "polar") && Catalog::textMatches(g, "spann")
+        const noInner = !Catalog::textMatches(other, "exit") && !Catalog::textMatches(other, "lexit")
+        return titleHit && wordHit && noInner && Catalog::textMatches(other, "komplex")
+    }
+
     @Test("games: validation of player counts, optimal count, links and duplicates")
     fn gameValidation() -> Bool
     {

@@ -41,7 +41,7 @@ namespace ui
             const images = Media::playerImageIds()
             const url = PlayersPage::imageUrl(s, images, p.id)
             var head: List<Component> = []
-            if (s.actor.isAdmin()) {
+            if (s.actor.isAdmin() && !PlayerService::hasAccount(p.id)) {
                 head.push(W::danger("Löschen", fn(v: String) { Confirm::ask(s, "Soll „" + p.name + "“ mit allen Bewertungen gelöscht werden?", "deletePlayer", p.id) }))
             }
             var picActions: List<Component> = [W::upload("📷 Profilbild hochladen", fn(v: String) { PlayerDetailPage::upload(s, v) })]

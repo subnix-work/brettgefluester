@@ -55,12 +55,73 @@ namespace service
             user.role = UserService::checkRole(role)
             user.active = true
             user.createdAt = now()
-            return DB::of(AppUser).save(user)
+            const saved: AppUser = DB::of(AppUser).save(user)
+            UserService::ensurePlayer(saved)
+            return saved
+        }
+
+        // Every account is a player: links the player with the same name if it has no account yet,
+        // otherwise creates a new player named after the account.
+        fnc ensurePlayer(user: AppUser) -> Int64
+        {
+            const existing = UserService::playerOf(user.id)
+            if (existing > 0) {
+                return existing
+            }
+            var playerId: Int64 = 0
+            for p in PlayerService::list() {
+                if (playerId == 0 && p.name.toLowerCase() == user.username.toLowerCase() && !PlayerService::hasAccount(p.id)) {
+                    playerId = p.id
+                }
+            }
+            if (playerId == 0) {
+                var name = user.username
+                var n = 2
+                while (UserService::playerNameTaken(name)) {
+                    name = user.username + " " + n.toString()
+                    n = n + 1
+                }
+                playerId = PlayerService::create(name).id
+            }
+            const link = new UserPlayer()
+            link.userId = user.id
+            link.playerId = playerId
+            DB::of(UserPlayer).save(link)
+            return playerId
+        }
+
+        fnc playerNameTaken(name: String) -> Bool
+        {
+            for p in PlayerService::list() {
+                if (p.name.toLowerCase() == name.toLowerCase()) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        // Gives older accounts without a player one (run at startup).
+        fnc ensureAllPlayers() -> Int64
+        {
+            var created: Int64 = 0
+            for u in UserService::list() {
+                if (UserService::playerOf(u.id) == 0) {
+                    UserService::ensurePlayer(u)
+                    created = created + 1
+                }
+            }
+            return created
         }
 
         fnc create(actor: Actor, username: String, password: String, role: String, playerId: Int64) -> AppUser
         {
             UserService::requireAdmin(actor)
+            if (playerId > 0) {
+                PlayerService::find(playerId)
+                if (PlayerService::hasAccount(playerId)) {
+                    throw "Der Spieler ist schon mit einem anderen Konto verknüpft"
+                }
+            }
             const user = UserService::createUnchecked(username, password, role)
             if (playerId > 0) {
                 UserService::linkPlayer(actor, user.id, playerId)
@@ -129,20 +190,28 @@ namespace service
             DB::of(AppUser).delete(user)
         }
 
-        // Links an account with a player (0 = remove the link). A player belongs to at most one account.
+        // Switches the player of an account. Every account keeps exactly one player; a player belongs
+        // to at most one account. A previous player that was never used (no ratings, games, groups) is removed.
         fnc linkPlayer(actor: Actor, userId: Int64, playerId: Int64) -> Nothing
         {
             UserService::requireAdmin(actor)
             UserService::find(userId)
+            if (playerId == 0) {
+                throw "Jedes Konto gehört zu einem Spieler"
+            }
+            PlayerService::find(playerId)
+            const previous = UserService::playerOf(userId)
+            if (previous == playerId) {
+                return
+            }
+            if (DB::of(UserPlayer).filter(x => x.playerId == playerId).count() > 0) {
+                throw "Der Spieler ist schon mit einem anderen Konto verknüpft"
+            }
             for old in DB::of(UserPlayer).filter(x => x.userId == userId).limit(10).list() {
                 DB::of(UserPlayer).delete(old)
             }
-            if (playerId == 0) {
-                return
-            }
-            PlayerService::find(playerId)
-            if (DB::of(UserPlayer).filter(x => x.playerId == playerId).count() > 0) {
-                throw "Der Spieler ist schon mit einem anderen Konto verknüpft"
+            if (previous > 0 && PlayerService::unused(previous)) {
+                DB::of(Player).delete(PlayerService::find(previous))
             }
             const link = new UserPlayer()
             link.userId = userId

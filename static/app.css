@@ -150,8 +150,8 @@ html[data-bg-theme="dark"] [id^="bg-btn-danger"] { color: #3a0906 !important; }
 [id^="bg-reason"]::before { content: "✓ "; color: var(--tinox-success); font-weight: 700; }
 [id^="bg-warning"]::before { content: "! "; color: var(--bg-warn); font-weight: 700; }
 [id^="bg-reason"], [id^="bg-warning"] { font-size: 0.92rem; }
-[id^="bg-login"] { max-width: 26rem; margin: 8vh auto 0; width: 100%; }
-[id^="bg-login"] h1 { font-size: 2rem; margin-bottom: 0.25rem; }
+[id^="bg-login"]:not(input) { max-width: 26rem; margin: 8vh auto 0; width: 100%; }
+[id^="bg-login"]:not(input) h1 { font-size: 2rem; margin-bottom: 0.25rem; }
 [id^="bg-toggle"] { display: flex; gap: 0 !important; border: 1px solid var(--tinox-glass-border); border-radius: 999px; overflow: hidden; align-self: flex-start; }
 [id^="bg-toggle"] button { border-radius: 0; background: transparent; color: var(--tinox-text); min-height: 38px; padding: 0.3rem 0.9rem; }
 [id^="bg-toggle"] button[id^="bg-toggle-on"] { background: var(--tinox-primary); color: var(--tinox-primary-contrast); }

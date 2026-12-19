@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="base">@color/dark_base</color>
+    <color name="surface">@color/dark_surface</color>
+    <color name="text">@color/dark_text</color>
+    <color name="text2">@color/dark_text2</color>
+    <color name="primary">@color/dark_primary</color>
+    <color name="primary_text">@color/dark_primary_text</color>
+    <color name="container">@color/dark_container</color>
+    <color name="primary_10">@color/dark_primary_10</color>
+    <color name="border">@color/dark_border</color>
+</resources>

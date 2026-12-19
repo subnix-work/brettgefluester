@@ -72,6 +72,7 @@ Alle Einstellungen kommen aus Umgebungsvariablen. Docker Compose liest sie aus `
 |---|---|---|
 | `POSTGRES_PASSWORD` | – (Pflicht) | Passwort der Datenbank |
 | `POSTGRES_DB` / `POSTGRES_USER` | `brettgefluester` | Datenbankname und -benutzer |
+| `BG_BIND_ADDRESS` | leer = alle Adressen | Adresse auf dem Host, auf der beide Ports lauschen, z. B. `192.168.1.20` (nur diese Netzwerkkarte) oder `127.0.0.1` (nur lokal, etwa hinter einem Reverse-Proxy auf demselben Rechner); IPv6 in eckigen Klammern, z. B. `[::1]` |
 | `BG_HTTP_PORT` | `8080` | Port der Weboberfläche auf dem Host |
 | `BG_WS_PORT` | `8088` | WebSocket-Port auf dem Host |
 | `BG_PUBLIC_WS_PORT` | = `BG_WS_PORT` | Port, den der Browser für den WebSocket nutzt (hinter einem Reverse-Proxy z. B. `443`) |

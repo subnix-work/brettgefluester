@@ -39,8 +39,9 @@ services:
       BG_ALLOW_WEB_SETUP: ${BG_ALLOW_WEB_SETUP:-true}
       BG_SESSION_DAYS: ${BG_SESSION_DAYS:-30}
     ports:
-      - "${BG_HTTP_PORT:-8080}:8080"
-      - "${BG_WS_PORT:-8088}:8088"
+      # BG_BIND_ADDRESS empty = all addresses (IPv4 and IPv6), otherwise only that address.
+      - "${BG_BIND_ADDRESS:+${BG_BIND_ADDRESS}:}${BG_HTTP_PORT:-8080}:8080"
+      - "${BG_BIND_ADDRESS:+${BG_BIND_ADDRESS}:}${BG_WS_PORT:-8088}:8088"
 
 volumes:
   db-data:

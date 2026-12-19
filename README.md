@@ -14,6 +14,12 @@ Gebaut mit [Tinox](https://github.com/subnix-work/tinox) (Backend und Tinox-UI),
 - **Spieler**: mit oder ohne Benutzerkonto, Profilbild, eigene Spiele, Bewertungen und Gruppen.
 - **Bewertungen** mit 1–5 Sternen: 1 Spiele ich nicht gerne · 2 Eher ungern · 3 Spiele ich gelegentlich · 4 Spiele ich gerne · 5 Eines meiner Lieblingsspiele. Pro Spieler und Spiel eine Bewertung, jederzeit änderbar. Angezeigt werden Durchschnitt, Verteilung und Einzelbewertungen. Nicht bewertete Spiele gelten nicht als schlecht.
 - **Gruppen**: feste Runden und spontane Runden, mit den Lieblingsspielen der Gruppe.
+- **Partien (Spielhistorie)**:
+  - Festhalten, wann welches Spiel mit wem gespielt wurde, optional mit Gruppe, Gewinnern, Punkten und Notiz.
+  - Eintragen über „Partien“ oder direkt auf der Seite eines Spiels. Wählt man eine Gruppe, werden ihre Mitglieder als Mitspieler übernommen.
+  - Die Historie lässt sich nach Spiel, Spieler, Gruppe und Zeitraum filtern. Dazu kommen Statistiken: am meisten gespielt, lange nicht gespielt, Siege pro Spieler.
+  - Spiel- und Spielerseiten zeigen die letzten Partien.
+  - Eintragen darf jeder angemeldete Benutzer. Ändern und löschen dürfen nur, wer die Partie eingetragen hat, und Administratoren.
 - **Spielvorschläge** für eine Gruppe oder eine spontan zusammengestellte Runde, mit Begründung (siehe unten).
 - **Übersicht**: Zahlen, bestbewertete Spiele, persönliche Lieblingsspiele, zuletzt hinzugefügt, Schnellzugriff auf Vorschläge.
 - **Benutzer und Rechte**: Anmeldung mit Benutzername und Passwort, Rollen *Administrator* und *Benutzer*, Konten mit Spielern verknüpfbar, Konten sperren und Passwörter zurücksetzen.
@@ -126,9 +132,11 @@ Das Schema wird beim Start automatisch über Changesets in `migrations/changelog
 | `play_group` | Gruppen (`FEST`/`SPONTAN`) |
 | `group_member` | Mitglieder: Gruppe ↔ Spieler (n:m) |
 | `game_image`, `player_image` | Hochgeladene Bilder (Base64) |
+| `play` | Partien: Spiel, Datum (`YYYY-MM-DD`), optionale Gruppe, Notiz, eingetragen von |
+| `play_player` | Mitspieler einer Partie, mit Gewinner-Markierung und optionalen Punkten |
 | `app_setting` | Interne Einstellungen, z. B. der zufällig erzeugte Schlüssel für Bildsignaturen |
 
-Fremdschlüssel löschen abhängige Daten mit (`ON DELETE CASCADE`): Wird ein Spieler gelöscht, verschwinden seine Bewertungen, Besitzeinträge und Gruppenmitgliedschaften. Check-Constraints sichern Sterne (1–5), Rollen, Gruppenarten und Spieleranzahlen ab.
+Fremdschlüssel löschen abhängige Daten mit (`ON DELETE CASCADE`): Wird ein Spieler gelöscht, verschwinden seine Bewertungen, Besitzeinträge und Gruppenmitgliedschaften. Aus Partien wird er nur entfernt, die Partien selbst bleiben. Wird ein Spiel gelöscht, gehen seine Partien mit. Wird eine Gruppe oder ein Konto gelöscht, bleiben die Partien ohne Gruppe bzw. ohne Autor erhalten. Check-Constraints sichern Sterne (1–5), Rollen, Gruppenarten und Spieleranzahlen ab.
 
 ## Backup und Wiederherstellung
 

@@ -18,15 +18,16 @@ namespace ui
         {
             const r = Catalog::row1(s.gameId, s.actor.playerId, s.mediaKey)
             const g = r.game
-            var head: List<Component> = [W::btn2("Bearbeiten", fn(v: String) { Router::open(s, "/spiele/" + g.id.toString() + "/bearbeiten") })]
+            var head: List<Component> = [W::btn("🎲 Partie eintragen", fn(v: String) { PlaysPage::startNew(s, g.id) }).withDomId("bg-btn-play"), W::btn2("Bearbeiten", fn(v: String) { Router::open(s, "/spiele/" + g.id.toString() + "/bearbeiten") })]
             if (s.actor.isAdmin()) {
-                head.push(W::danger("Löschen", fn(v: String) { Confirm::ask(s, "Soll „" + g.title + "“ mit allen Bewertungen gelöscht werden?", "deleteGame", g.id) }))
+                head.push(W::danger("Löschen", fn(v: String) { Confirm::ask(s, "Soll „" + g.title + "“ mit allen Bewertungen und Partien gelöscht werden?", "deleteGame", g.id) }))
             }
             return Component::vbox([
                 W::crumbs(s, "Spiele", "/spiele", g.title),
                 W::pageHead(g.title, head),
                 Component::hbox([GameDetailPage::coverColumn(s, r), GameDetailPage::facts(s, r)]).withDomId("bg-detail"),
-                Component::hbox([GameDetailPage::ratingPanel(s, r), GameDetailPage::ratingsList(s, r)]).withDomId("bg-cols")
+                Component::hbox([GameDetailPage::ratingPanel(s, r), GameDetailPage::ratingsList(s, r)]).withDomId("bg-cols"),
+                PlaysPage::gamePanel(s, g.id)
             ]).withStyle("gap:1rem;")
         }
 

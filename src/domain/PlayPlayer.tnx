@@ -1,0 +1,16 @@
+import tinox.core.db
+
+namespace domain
+{
+    // A participant of a play; points are optional ("" = none) and kept as entered.
+    @Entity
+    @Table("play_player")
+    class PlayPlayer
+    {
+        @Id @GeneratedValue var id: Int64
+        @Column("play_id") var playId: Int64
+        @Column("player_id") var playerId: Int64
+        @Column("winner") var winner: Bool
+        @Column("points") var points: String
+    }
+}

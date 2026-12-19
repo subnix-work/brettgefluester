@@ -429,4 +429,114 @@ class ServiceTest
         const forged = Media::svg("game", g.id, imageId, "0123456789abcdef0123456789abcdef")
         return bad.contains("Nur JPEG") && inject == "Ungültige Bilddaten" && svg.contains("width=\"2\" height=\"3\"") && svg.contains("iVBORw0KGgo=") && forged == "" && key == Media::key()
     }
+    fnc playForm(gameId: Int64, date: String, players: List<Int64>) -> PlayForm
+    {
+        const f = PlayForm::blank(date)
+        f.gameId = gameId
+        f.players = players
+        return f
+    }
+
+    fnc failure(actor: Actor, f: PlayForm) -> String
+    {
+        try {
+            PlayService::create(actor, f)
+        } catch (e: String) {
+            return e
+        }
+        return ""
+    }
+
+    @Test("plays: validation of game, date, players, winners and points")
+    fn playValidation() -> Bool
+    {
+        TestDb::reset()
+        const g = GameService::create(TestDb::form("Azul", 2, 4))
+        const a = PlayerService::create("Anna")
+        const b = PlayerService::create("Ben")
+        const actor = TestDb::user(a.id)
+        const today = PlayService::today()
+        const noGame = ServiceTest::failure(actor, ServiceTest::playForm(0, today, [a.id]))
+        const noPlayers = ServiceTest::failure(actor, ServiceTest::playForm(g.id, today, []))
+        const badDate = ServiceTest::failure(actor, ServiceTest::playForm(g.id, "2025-02-29", [a.id]))
+        const future = ServiceTest::failure(actor, ServiceTest::playForm(g.id, "2999-01-01", [a.id]))
+        const w = ServiceTest::playForm(g.id, today, [a.id])
+        w.winners = [b.id]
+        const foreignWinner = ServiceTest::failure(actor, w)
+        const pts = ServiceTest::playForm(g.id, today, [a.id])
+        pts.points.insert(a.id.toString(), "12a")
+        const badPoints = ServiceTest::failure(actor, pts)
+        const ok = ServiceTest::playForm(g.id, "2024-02-29", [a.id, b.id])
+        ok.winners = [b.id]
+        ok.points.insert(a.id.toString(), " -3 ")
+        ok.points.insert(b.id.toString(), "42")
+        const p = PlayService::create(actor, ok)
+        const back = PlayService::formOf(p.id)
+        return noGame == "Bitte wähle ein Spiel" && noPlayers.contains("mindestens einen") && badDate == "Das Datum ist ungültig" && future.contains("Zukunft") && foreignWinner.contains("mitgespielt") && badPoints.contains("Anna") && back.players.len() == 2 && back.winners.len() == 1 && back.winners[0] == b.id && back.pointsOf(a.id) == "-3" && back.pointsOf(b.id) == "42" && PlayService::germanDate(p.playedOn) == "29.02.2024"
+    }
+
+    @Test("plays: only the author and administrators may change or delete a play")
+    fn playRights() -> Bool
+    {
+        TestDb::reset()
+        const g = GameService::create(TestDb::form("Azul", 2, 4))
+        const a = PlayerService::create("Anna")
+        const author = TestDb::user(a.id)
+        author.userId = 11
+        const other = TestDb::user(0)
+        other.userId = 12
+        const p = PlayService::create(author, ServiceTest::playForm(g.id, "2026-01-02", [a.id]))
+        var denied = ""
+        try {
+            PlayService::delete(other, p.id)
+        } catch (e: String) {
+            denied = e
+        }
+        const f = PlayService::formOf(p.id)
+        f.note = "Revanche!"
+        PlayService::update(author, p.id, f)
+        const admin = TestDb::admin()
+        PlayService::delete(admin, p.id)
+        return denied.contains("Administratoren") && PlayService::count() == 0
+    }
+
+    @Test("plays: history order, filters and statistics; deleting game, player or group")
+    @AllowComplexity("one end-to-end scenario with many checks")
+    fn playHistory() -> Bool
+    {
+        TestDb::reset()
+        const azul = GameService::create(TestDb::form("Azul", 2, 4))
+        const cat = GameService::create(TestDb::form("Catan", 3, 4))
+        const a = PlayerService::create("Anna")
+        const b = PlayerService::create("Ben")
+        const grp = GroupService::save(0, "Freitag", "FEST", [a.id, b.id])
+        const actor = TestDb::admin()
+        const f1 = ServiceTest::playForm(azul.id, "2025-05-01", [a.id, b.id])
+        f1.winners = [a.id]
+        f1.groupId = grp.id
+        PlayService::create(actor, f1)
+        const f2 = ServiceTest::playForm(azul.id, "2026-03-01", [a.id, b.id])
+        f2.winners = [a.id]
+        PlayService::create(actor, f2)
+        const f3 = ServiceTest::playForm(cat.id, "2026-03-01", [b.id])
+        f3.winners = [b.id]
+        const last = PlayService::create(actor, f3)
+        const rows = PlayService::rows()
+        const order = rows[0].play.id == last.id && rows[2].play.playedOn == "2025-05-01"
+        const fy = PlayFilter::all()
+        fy.period = "2026"
+        const fg = PlayFilter::all()
+        fg.groupId = grp.id
+        const filters = PlayService::search(rows, fy).len() == 2 && PlayService::search(rows, fg).len() == 1 && PlayService::forPlayer(a.id).len() == 2
+        const most = PlayService::top(PlayService::gameStats(rows), "plays", 5)
+        const oldest = PlayService::top(PlayService::gameStats(rows), "oldest", 5)
+        const wins = PlayService::top(PlayService::playerStats(rows, PlayerService::names()), "wins", 5)
+        const stats = most[0].name == "Azul" && most[0].plays == 2 && most[0].last == "2026-03-01" && oldest[0].name == "Azul" && wins[0].name == "Anna" && wins[0].wins == 2 && wins[1].plays == 3
+        GroupService::delete(grp.id)
+        const keptByGroup = PlayService::count() == 3 && PlayService::rows()[2].groupName == ""
+        PlayerService::delete(actor, a.id)
+        const keptByPlayer = PlayService::count() == 3 && PlayService::forGame(azul.id)[0].players.len() == 1
+        GameService::delete(actor, azul.id)
+        return order && filters && stats && keptByGroup && keptByPlayer && PlayService::count() == 1
+    }
 }

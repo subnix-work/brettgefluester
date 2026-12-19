@@ -54,7 +54,13 @@ namespace ui
             s.path = path
             Auth::restore(s, token)
             if (s.signedIn()) {
-                Router::open(s, path)
+                // A link to something deleted in the meantime: show the dashboard with the reason.
+                try {
+                    Router::open(s, path)
+                } catch (e: String) {
+                    Router::go(s, "dashboard", "/")
+                    s.fail(e)
+                }
             }
         }
 

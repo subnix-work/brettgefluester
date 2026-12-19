@@ -1,0 +1,12 @@
+namespace service
+{
+    // One line of a play statistic: a game (plays, last date) or a player (plays, wins).
+    class PlayStat
+    {
+        var id: Int64
+        var name: String
+        var plays: Int64
+        var wins: Int64
+        var last: String
+    }
+}

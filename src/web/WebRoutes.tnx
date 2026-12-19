@@ -64,6 +64,18 @@ namespace web
         @GET @Path("/gruppen/:id") @Produces("text/html")
         fn group(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
 
+        @GET @Path("/partien") @Produces("text/html")
+        fn plays(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/partien/neu") @Produces("text/html")
+        fn playNew(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/partien/:id") @Produces("text/html")
+        fn play(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
+        @GET @Path("/partien/:id/bearbeiten") @Produces("text/html")
+        fn playEdit(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
+
         @GET @Path("/vorschlaege") @Produces("text/html")
         fn suggest(@HttpContext ctx: HttpContext) -> HttpContext { return WebRoutes::page(ctx) }
 

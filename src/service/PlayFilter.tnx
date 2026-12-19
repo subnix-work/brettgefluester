@@ -1,0 +1,22 @@
+namespace service
+{
+    // Filter of the play history; 0 / "" means "all".
+    class PlayFilter
+    {
+        var gameId: Int64
+        var playerId: Int64
+        var groupId: Int64
+        // "" = all time, "30" = last 30 days, "YYYY" = that year
+        var period: String
+
+        fnc all() -> PlayFilter
+        {
+            const f = new PlayFilter()
+            f.gameId = 0
+            f.playerId = 0
+            f.groupId = 0
+            f.period = ""
+            return f
+        }
+    }
+}

@@ -1,0 +1,425 @@
+import tinox.core.db
+import domain
+
+namespace service
+{
+    // Play history: who played which game when, with optional winners, points and a note.
+    // Every signed-in user may enter plays; the author and administrators may change them.
+    class PlayService
+    {
+        // Today in German local time; game nights often end after midnight UTC would say otherwise.
+        fnc today() -> String
+        {
+            return PlayService::dateSql("SELECT to_char((now() AT TIME ZONE 'Europe/Berlin')::date, 'YYYY-MM-DD') AS d")
+        }
+
+        fnc daysAgo(days: Int64) -> String
+        {
+            return PlayService::dateSql("SELECT to_char((now() AT TIME ZONE 'Europe/Berlin')::date - " + days.toString() + ", 'YYYY-MM-DD') AS d")
+        }
+
+        fnc dateSql(sql: String) -> String
+        {
+            for row in DB::raw(sql, []) {
+                return row["d"]
+            }
+            throw "Das Datum konnte nicht bestimmt werden"
+        }
+
+        // "2026-12-19" -> "19.12.2026"
+        fnc germanDate(d: String) -> String
+        {
+            if (d.len() != 10) {
+                return d
+            }
+            return d.substring(8, 10) + "." + d.substring(5, 7) + "." + d.substring(0, 4)
+        }
+
+        fnc daysIn(year: Int64, month: Int64) -> Int64
+        {
+            if (month == 2) {
+                if ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) {
+                    return 29
+                }
+                return 28
+            }
+            if (month == 4 || month == 6 || month == 9 || month == 11) {
+                return 30
+            }
+            return 31
+        }
+
+        // A real calendar day "YYYY-MM-DD", not in the future.
+        fnc checkDate(value: String) -> String
+        {
+            const v = value.trim()
+            if (v.len() == 0) {
+                throw "Bitte gib das Datum an"
+            }
+            const bad = "Das Datum ist ungültig"
+            if (v.len() != 10 || v.substring(4, 5) != "-" || v.substring(7, 8) != "-") {
+                throw bad
+            }
+            const y = v.substring(0, 4)
+            const m = v.substring(5, 7)
+            const d = v.substring(8, 10)
+            if (!Check::isDigits(y) || !Check::isDigits(m) || !Check::isDigits(d)) {
+                throw bad
+            }
+            const month = m.toInt()
+            if (y.toInt() < 1900 || month < 1 || month > 12 || d.toInt() < 1 || d.toInt() > PlayService::daysIn(y.toInt(), month)) {
+                throw bad
+            }
+            if (v > PlayService::today()) {
+                throw "Das Datum darf nicht in der Zukunft liegen"
+            }
+            return v
+        }
+
+        // Empty, or a whole number (also negative) with at most 9 digits.
+        fnc checkPoints(value: String, name: String) -> String
+        {
+            const v = value.trim()
+            if (v.len() == 0) {
+                return ""
+            }
+            var digits = v
+            if (v.startsWith("-")) {
+                digits = v.substring(1, v.len())
+            }
+            if (!Check::isDigits(digits) || digits.len() > 9) {
+                throw "Die Punkte von " + name + " müssen eine ganze Zahl sein"
+            }
+            return v
+        }
+
+        fnc find(id: Int64) -> Play
+        {
+            const p: Play = DB::of(Play).filter(x => x.id == id).first()
+            if (p.id == 0) {
+                throw "Partie nicht gefunden"
+            }
+            return p
+        }
+
+        fnc count() -> Int64
+        {
+            return DB::of(Play).count()
+        }
+
+        fnc mayEdit(actor: Actor, play: Play) -> Bool
+        {
+            return actor.isAdmin() || (play.createdBy != 0 && play.createdBy == actor.userId)
+        }
+
+        fnc requireMayEdit(actor: Actor, play: Play) -> Nothing
+        {
+            if (!PlayService::mayEdit(actor, play)) {
+                throw "Nur wer die Partie eingetragen hat und Administratoren dürfen sie ändern"
+            }
+        }
+
+        fnc validate(f: PlayForm, p: Play) -> Nothing
+        {
+            if (f.gameId == 0) {
+                throw "Bitte wähle ein Spiel"
+            }
+            p.gameId = GameService::find(f.gameId).id
+            p.playedOn = PlayService::checkDate(f.date)
+            if (f.groupId > 0) {
+                GroupService::find(f.groupId)
+            }
+            p.groupId = f.groupId
+            p.note = Check::text(f.note, "Notiz", 0, 500)
+            if (f.players.len() == 0) {
+                throw "Wähle mindestens einen Mitspieler"
+            }
+            for id in f.players {
+                const pl = PlayerService::find(id)
+                PlayService::checkPoints(f.pointsOf(id), pl.name)
+            }
+            for id in f.winners {
+                if (!f.players.contains(id)) {
+                    throw "Gewinnen kann nur, wer mitgespielt hat"
+                }
+            }
+        }
+
+        fnc create(actor: Actor, f: PlayForm) -> Play
+        {
+            const p = new Play()
+            PlayService::validate(f, p)
+            p.createdBy = actor.userId
+            p.createdAt = now()
+            const saved: Play = DB::of(Play).save(p)
+            PlayService::setPlayers(saved.id, f)
+            return saved
+        }
+
+        fnc update(actor: Actor, id: Int64, f: PlayForm) -> Play
+        {
+            const p = PlayService::find(id)
+            PlayService::requireMayEdit(actor, p)
+            PlayService::validate(f, p)
+            const saved: Play = DB::of(Play).save(p)
+            PlayService::setPlayers(id, f)
+            return saved
+        }
+
+        fnc setPlayers(playId: Int64, f: PlayForm) -> Nothing
+        {
+            DB::raw("DELETE FROM play_player WHERE play_id = $1", [playId.toString()])
+            var done: List<Int64> = []
+            for id in f.players {
+                if (!done.contains(id)) {
+                    const pp = new PlayPlayer()
+                    pp.playId = playId
+                    pp.playerId = id
+                    pp.winner = f.winners.contains(id)
+                    pp.points = f.pointsOf(id).trim()
+                    DB::of(PlayPlayer).save(pp)
+                    done.push(id)
+                }
+            }
+        }
+
+        fnc delete(actor: Actor, id: Int64) -> Nothing
+        {
+            const p = PlayService::find(id)
+            PlayService::requireMayEdit(actor, p)
+            DB::of(Play).delete(p)
+        }
+
+        fnc formOf(id: Int64) -> PlayForm
+        {
+            const p = PlayService::find(id)
+            const f = PlayForm::blank(p.playedOn)
+            f.gameId = p.gameId
+            f.groupId = p.groupId
+            f.note = p.note
+            for pp in DB::of(PlayPlayer).filter(x => x.playId == id).limit(1000).list() {
+                f.players.push(pp.playerId)
+                if (pp.winner) {
+                    f.winners.push(pp.playerId)
+                }
+                if (pp.points.len() > 0) {
+                    f.points.insert(pp.playerId.toString(), pp.points)
+                }
+            }
+            return f
+        }
+
+        // All plays, newest first (same day: last entered first), joined in memory. Plain SQL,
+        // because the history can outgrow the ORM's page size.
+        fnc rows() -> List<PlayRow>
+        {
+            const parts: Map<String, List<PlayPlayer>> = Map::new()
+            for row in DB::raw("SELECT id, play_id, player_id, CASE WHEN winner THEN '1' ELSE '0' END AS won, points FROM play_player ORDER BY id", []) {
+                const pp = new PlayPlayer()
+                pp.id = row["id"].toInt()
+                pp.playId = row["play_id"].toInt()
+                pp.playerId = row["player_id"].toInt()
+                pp.winner = row["won"] == "1"
+                pp.points = row["points"]
+                const k = row["play_id"]
+                if (!parts.contains(k)) {
+                    parts.insert(k, [])
+                }
+                parts.get(k).push(pp)
+            }
+            const titles: Map<String, String> = Map::new()
+            for g in GameService::all() {
+                titles.insert(g.id.toString(), g.title)
+            }
+            const groups: Map<String, String> = Map::new()
+            for g in GroupService::list() {
+                groups.insert(g.id.toString(), g.name)
+            }
+            var out: List<PlayRow> = []
+            for row in DB::raw("SELECT id, game_id, played_on, group_id, note, created_by, created_at FROM play ORDER BY played_on DESC, id DESC", []) {
+                const p = new Play()
+                p.id = row["id"].toInt()
+                p.gameId = row["game_id"].toInt()
+                p.playedOn = row["played_on"]
+                p.groupId = row["group_id"].toInt()
+                p.note = row["note"]
+                p.createdBy = row["created_by"].toInt()
+                p.createdAt = row["created_at"].toInt()
+                out.push(PlayService::row(p, parts, titles, groups))
+            }
+            return out
+        }
+
+        fnc row(p: Play, parts: Map<String, List<PlayPlayer>>, titles: Map<String, String>, groups: Map<String, String>) -> PlayRow
+        {
+            const r = new PlayRow()
+            r.play = p
+            r.gameTitle = "?"
+            if (titles.contains(p.gameId.toString())) {
+                r.gameTitle = titles.get(p.gameId.toString())
+            }
+            r.groupName = ""
+            if (p.groupId > 0 && groups.contains(p.groupId.toString())) {
+                r.groupName = groups.get(p.groupId.toString())
+            }
+            r.players = []
+            if (parts.contains(p.id.toString())) {
+                r.players = parts.get(p.id.toString())
+            }
+            return r
+        }
+
+        fnc matches(r: PlayRow, f: PlayFilter, since: String) -> Bool
+        {
+            if (f.gameId > 0 && r.play.gameId != f.gameId) {
+                return false
+            }
+            if (f.groupId > 0 && r.play.groupId != f.groupId) {
+                return false
+            }
+            if (f.playerId > 0 && !r.hasPlayer(f.playerId)) {
+                return false
+            }
+            if (f.period == "30") {
+                return r.play.playedOn >= since
+            }
+            if (f.period.len() == 4) {
+                return r.play.playedOn.startsWith(f.period)
+            }
+            return true
+        }
+
+        fnc search(rows: List<PlayRow>, f: PlayFilter) -> List<PlayRow>
+        {
+            var since = ""
+            if (f.period == "30") {
+                since = PlayService::daysAgo(30)
+            }
+            var out: List<PlayRow> = []
+            for r in rows {
+                if (PlayService::matches(r, f, since)) {
+                    out.push(r)
+                }
+            }
+            return out
+        }
+
+        fnc forGame(gameId: Int64) -> List<PlayRow>
+        {
+            const f = PlayFilter::all()
+            f.gameId = gameId
+            return PlayService::search(PlayService::rows(), f)
+        }
+
+        fnc forPlayer(playerId: Int64) -> List<PlayRow>
+        {
+            const f = PlayFilter::all()
+            f.playerId = playerId
+            return PlayService::search(PlayService::rows(), f)
+        }
+
+        // Years with plays, newest first.
+        fnc years(rows: List<PlayRow>) -> List<String>
+        {
+            var out: List<String> = []
+            for r in rows {
+                const y = r.play.playedOn.substring(0, 4)
+                if (!out.contains(y)) {
+                    out.push(y)
+                }
+            }
+            return out
+        }
+
+        // Per game: number of plays and last date (rows are newest first).
+        fnc gameStats(rows: List<PlayRow>) -> List<PlayStat>
+        {
+            const index: Map<String, PlayStat> = Map::new()
+            var out: List<PlayStat> = []
+            for r in rows {
+                const k = r.play.gameId.toString()
+                if (!index.contains(k)) {
+                    const st = new PlayStat()
+                    st.id = r.play.gameId
+                    st.name = r.gameTitle
+                    st.plays = 0
+                    st.wins = 0
+                    st.last = r.play.playedOn
+                    index.insert(k, st)
+                    out.push(st)
+                }
+                const st: PlayStat = index.get(k)
+                st.plays = st.plays + 1
+            }
+            return out
+        }
+
+        // Per player: plays and wins.
+        fnc playerStats(rows: List<PlayRow>, names: Map<String, String>) -> List<PlayStat>
+        {
+            const index: Map<String, PlayStat> = Map::new()
+            var out: List<PlayStat> = []
+            for r in rows {
+                for pp in r.players {
+                    const k = pp.playerId.toString()
+                    if (!index.contains(k)) {
+                        const st = new PlayStat()
+                        st.id = pp.playerId
+                        st.name = "?"
+                        if (names.contains(k)) {
+                            st.name = names.get(k)
+                        }
+                        st.plays = 0
+                        st.wins = 0
+                        st.last = r.play.playedOn
+                        index.insert(k, st)
+                        out.push(st)
+                    }
+                    const st: PlayStat = index.get(k)
+                    st.plays = st.plays + 1
+                    if (pp.winner) {
+                        st.wins = st.wins + 1
+                    }
+                }
+            }
+            return out
+        }
+
+        // true when a comes before b: "plays" = most played, "wins" = most wins, "oldest" = longest ago,
+        // "name" = alphabetical.
+        fnc before(a: PlayStat, b: PlayStat, by: String) -> Bool
+        {
+            if (by == "name") {
+                return a.name.toLowerCase() < b.name.toLowerCase()
+            }
+            if (by == "oldest" && a.last != b.last) {
+                return a.last < b.last
+            }
+            if (by == "wins" && a.wins != b.wins) {
+                return a.wins > b.wins
+            }
+            if (by != "oldest" && a.plays != b.plays) {
+                return a.plays > b.plays
+            }
+            return a.name.toLowerCase() < b.name.toLowerCase()
+        }
+
+        // The first n entries in the given order (selection, n is small).
+        fnc top(items: List<PlayStat>, by: String, n: Int64) -> List<PlayStat>
+        {
+            var out: List<PlayStat> = []
+            var used: List<Int64> = []
+            while (out.len() < n && out.len() < items.len()) {
+                var best = -1
+                for i in 0..items.len() {
+                    if (!used.contains(i) && (best < 0 || PlayService::before(items[i], items[best], by))) {
+                        best = i
+                    }
+                }
+                used.push(best)
+                out.push(items[best])
+            }
+            return out
+        }
+    }
+}

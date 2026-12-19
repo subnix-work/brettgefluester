@@ -5,12 +5,12 @@ Navigation, Leisten und Dialoge sind native Android-Bausteine. Am Server muss da
 
 ## Was die App nativ macht
 
-- **Obere Leiste (Material 3):** Titel ist die Überschrift der Seite. Auf Unterseiten gibt es einen Zurück-Pfeil. Außerdem Hell/Dunkel und das Menü (Profil, Benutzer verwalten für Admins, Abmelden).
+- **Obere Leiste (Material 3):** Titel ist die Überschrift der Seite. Auf Unterseiten gibt es einen Zurück-Pfeil. Außerdem Hell/Dunkel und das Menü (Partien, Profil, Benutzer verwalten für Admins, Abmelden). Die Partien stehen im Menü, weil die untere Leiste mit fünf Einträgen voll ist.
 - **Untere Navigation:** Übersicht, Spiele, Spieler, Gruppen, Vorschläge.
 - **Zurück-Geste mit eigenem Verlauf:**
   - Detailseite → Liste → Übersicht → App verlassen (mit der System-Animation „Zurück zum Startbildschirm“).
   - Ein offener Dialog wird zuerst geschlossen.
-- **Farbschema:** Status- und Navigationsleiste, Menüs, Dialoge und Auswahllisten folgen dem Hell/Dunkel-Schema der Weboberfläche. Die App merkt sich das Schema für den nächsten Start.
+- **Farbschema:** Status- und Navigationsleiste, Menüs, Dialoge, Auswahllisten und der Kalender für Datumsfelder folgen dem Hell/Dunkel-Schema der Weboberfläche. Die App merkt sich das Schema für den nächsten Start.
 - **Hinweise:** Meldungen der Weboberfläche erscheinen als Snackbar. `alert()` wird ein Material-Dialog. Ist ein Bestätigungsdialog der Seite offen, werden auch die nativen Leisten abgedunkelt.
 - **Start:** Splash-Screen mit dem Würfel-Icon, bis die erste Seite steht. Kein weißes Aufblitzen.
 - **Verbindung:** Ohne Netz erscheint ein eigener Bildschirm mit „Erneut versuchen“. Kommt das Netz zurück, lädt die App von selbst neu. Bricht die Live-Verbindung ab, zeigt ein dünner Ladebalken den Wiederaufbau.

@@ -187,6 +187,8 @@ namespace service
             if (user.role == "ADMIN" && user.active && UserService::activeAdmins() <= 1) {
                 throw "Der letzte aktive Administrator kann nicht gelöscht werden"
             }
+            // Plays this account entered stay; afterwards only administrators may change them.
+            DB::raw("UPDATE play SET created_by = 0 WHERE created_by = $1", [userId.toString()])
             DB::of(AppUser).delete(user)
         }
 

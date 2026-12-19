@@ -51,6 +51,12 @@ namespace ui
         var groupKind: String
         var groupMembers: List<Int64>
 
+        // play history and play form; playFromGame: game page the form was opened from (0 = none)
+        var playFilter: PlayFilter
+        var playForm: PlayForm
+        var playEditId: Int64
+        var playFromGame: Int64
+
         // suggestions
         var sugPlayers: List<Int64>
         var sugGroupId: Int64
@@ -95,6 +101,8 @@ namespace ui
             s.query = GameQuery::all()
             s.view = "cards"
             s.form = GameForm::blank()
+            s.playFilter = PlayFilter::all()
+            s.playForm = PlayForm::blank("")
             s.groupMembers = []
             s.sugPlayers = []
             s.groupKind = "FEST"

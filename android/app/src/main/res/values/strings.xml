@@ -9,6 +9,7 @@
     <string name="menu_theme_dark">Dunkles Design</string>
     <string name="menu_theme_light">Helles Design</string>
     <string name="menu_more">Weitere Optionen</string>
+    <string name="menu_plays">Partien</string>
     <string name="menu_profile">Profil</string>
     <string name="menu_users">Benutzer verwalten</string>
     <string name="menu_logout">Abmelden</string>

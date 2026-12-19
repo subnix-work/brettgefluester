@@ -21,6 +21,7 @@
         <item name="android:windowBackground">@color/base</item>
         <item name="android:colorAccent">@color/primary</item>
         <item name="android:alertDialogTheme">@style/Brett.WebDialog</item>
+        <item name="android:datePickerDialogTheme">@style/Brett.DateDialog</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
@@ -32,6 +33,23 @@
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorAlertDialogListItem">@color/text</item>
         <item name="android:colorControlNormal">@color/text2</item>
+    </style>
+
+    <!-- Calendar of <input type="date"> in the WebView: header in the app colour. -->
+    <style name="Brett.DateDialog" parent="Brett.WebDialog">
+        <item name="android:datePickerStyle">@style/Brett.DatePicker</item>
+        <item name="android:buttonBarButtonStyle">@style/Brett.DialogButton</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Brett.DialogButton</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Brett.DialogButton</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Brett.DialogButton</item>
+    </style>
+
+    <style name="Brett.DialogButton" parent="android:Widget.Material.Light.Button.Borderless.Colored">
+        <item name="android:textColor">@color/primary_text</item>
+    </style>
+
+    <style name="Brett.DatePicker" parent="android:Widget.Material.Light.DatePicker">
+        <item name="android:headerBackground">@color/primary</item>
     </style>
 
     <!-- Popup menus follow the web theme, independent of the system night mode. -->

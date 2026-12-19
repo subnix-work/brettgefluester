@@ -52,6 +52,14 @@ namespace ui
                 PlayerDetailPage::show(s, id)
                 return
             }
+            if (first == "partien" && parts.len() == 2 && parts[1] == "neu") {
+                PlaysPage::startNew(s, 0)
+                return
+            }
+            if (first == "partien" && id > 0) {
+                PlaysPage::startEdit(s, id)
+                return
+            }
             if (first == "gruppen" && parts.len() == 2 && parts[1] == "neu") {
                 GroupsPage::startNew(s)
                 return
@@ -69,6 +77,7 @@ namespace ui
             pages.insert("spiele", "games")
             pages.insert("spieler", "players")
             pages.insert("gruppen", "groups")
+            pages.insert("partien", "plays")
             pages.insert("vorschlaege", "suggest")
             pages.insert("benutzer", "users")
             pages.insert("profil", "profile")

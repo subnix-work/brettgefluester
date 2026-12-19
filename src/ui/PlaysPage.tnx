@@ -1,0 +1,411 @@
+import tinox.core.ui
+import service
+import domain
+
+namespace ui
+{
+    // Play history ("Partien"): list with filters and statistics, the form to enter or change a
+    // play, and the play panels on the game and player pages.
+    class PlaysPage
+    {
+        fnc startNew(s: Session, gameId: Int64) -> Nothing
+        {
+            if (gameId > 0) {
+                GameService::find(gameId)
+            }
+            s.playEditId = 0
+            s.playFromGame = gameId
+            s.playForm = PlayForm::blank(PlayService::today())
+            s.playForm.gameId = gameId
+            if (s.actor.playerId > 0) {
+                s.playForm.players = [s.actor.playerId]
+            }
+            Router::go(s, "playForm", "/partien/neu")
+        }
+
+        fnc startEdit(s: Session, id: Int64) -> Nothing
+        {
+            s.playForm = PlayService::formOf(id)
+            s.playEditId = id
+            s.playFromGame = 0
+            Router::go(s, "playForm", "/partien/" + id.toString() + "/bearbeiten")
+        }
+
+        // Back to where the form was opened from: the game page or the history.
+        fnc leave(s: Session) -> Nothing
+        {
+            if (s.playFromGame > 0) {
+                GameDetailPage::show(s, s.playFromGame)
+                return
+            }
+            Router::go(s, "plays", "/partien")
+        }
+
+        fnc save(s: Session) -> Nothing
+        {
+            if (s.playEditId == 0) {
+                const p = PlayService::create(s.actor, s.playForm)
+                PlaysPage::leave(s)
+                s.ok("Die Partie „" + GameService::find(p.gameId).title + "“ vom " + PlayService::germanDate(p.playedOn) + " wurde eingetragen.")
+                return
+            }
+            PlayService::update(s.actor, s.playEditId, s.playForm)
+            PlaysPage::leave(s)
+            s.ok("Die Partie wurde gespeichert.")
+        }
+
+        fnc showAll(s: Session, gameId: Int64, playerId: Int64) -> Nothing
+        {
+            s.playFilter = PlayFilter::all()
+            s.playFilter.gameId = gameId
+            s.playFilter.playerId = playerId
+            Router::go(s, "plays", "/partien")
+        }
+
+        // ---------- list ----------
+
+        fnc render(s: Session) -> Component
+        {
+            const all = PlayService::rows()
+            const rows = PlayService::search(all, s.playFilter)
+            const names = PlayerService::names()
+            var count = rows.len().toString()
+            if (rows.len() != all.len()) {
+                count = rows.len().toString() + " von " + all.len().toString()
+            }
+            var items: List<Component> = [
+                W::pageHead("Partien (" + count + ")", [W::btn("+ Partie eintragen", fn(v: String) { PlaysPage::startNew(s, 0) }).withDomId("bg-btn-newplay")])
+            ]
+            if (all.len() == 0) {
+                items.push(W::panel("", W::empty("Noch keine Partien. Trag nach dem nächsten Spieleabend ein, was ihr gespielt habt – über „+ Partie eintragen“ oder direkt auf der Seite eines Spiels.")))
+                return Component::vbox(items).withStyle("gap:1rem;")
+            }
+            items.push(PlaysPage::filters(s, all))
+            if (rows.len() > 0) {
+                items.push(PlaysPage::stats(s, rows, names))
+            }
+            items.push(W::panel("", PlaysPage::list(s, rows, names, true, "Keine Partien für diese Auswahl.")))
+            return Component::vbox(items).withStyle("gap:1rem;")
+        }
+
+        fnc filters(s: Session, all: List<PlayRow>) -> Component
+        {
+            const f = s.playFilter
+            var gameLabels: List<String> = ["Alle Spiele"]
+            var gameIds: List<String> = ["0"]
+            for st in PlayService::top(PlayService::gameStats(all), "name", 100000) {
+                gameLabels.push(st.name)
+                gameIds.push(st.id.toString())
+            }
+            var playerLabels: List<String> = ["Alle Spieler"]
+            var playerIds: List<String> = ["0"]
+            for p in PlayerService::list() {
+                playerLabels.push(p.name)
+                playerIds.push(p.id.toString())
+            }
+            var groupLabels: List<String> = ["Alle Gruppen"]
+            var groupIds: List<String> = ["0"]
+            for g in GroupService::list() {
+                groupLabels.push(g.name)
+                groupIds.push(g.id.toString())
+            }
+            var periodLabels: List<String> = ["Gesamt", "Letzte 30 Tage"]
+            var periods: List<String> = ["", "30"]
+            for y in PlayService::years(all) {
+                periodLabels.push(y)
+                periods.push(y)
+            }
+            var grid: List<Component> = [
+                W::field("Spiel", W::choice(gameLabels, gameIds, f.gameId.toString(), fn(v: String) { f.gameId = W::num(v) })),
+                W::field("Spieler", W::choice(playerLabels, playerIds, f.playerId.toString(), fn(v: String) { f.playerId = W::num(v) })),
+                W::field("Gruppe", W::choice(groupLabels, groupIds, f.groupId.toString(), fn(v: String) { f.groupId = W::num(v) })),
+                W::field("Zeitraum", W::choice(periodLabels, periods, f.period, fn(v: String) { f.period = v }))
+            ]
+            var content: List<Component> = [Component::hbox(grid).withDomId("bg-formgrid-playfilter")]
+            if (f.gameId > 0 || f.playerId > 0 || f.groupId > 0 || f.period.len() > 0) {
+                content.push(W::actions([W::small("Filter zurücksetzen", fn(v: String) { s.playFilter = PlayFilter::all() }).withDomId("bg-btn-secondary-playreset")]))
+            }
+            return W::panel("", Component::vbox(content).withStyle("gap:0.75rem;"))
+        }
+
+        fnc count(n: Int64, one: String, many: String) -> String
+        {
+            if (n == 1) {
+                return "1 " + one
+            }
+            return n.toString() + " " + many
+        }
+
+        fnc statLine(s: Session, label: String, path: String, right: String) -> Component
+        {
+            return Component::hbox([W::link(s, label, path), Component::spacer(), W::muted(right)]).withDomId("bg-row")
+        }
+
+        fnc stats(s: Session, rows: List<PlayRow>, names: Map<String, String>) -> Component
+        {
+            const games = PlayService::gameStats(rows)
+            var most: List<Component> = []
+            for st in PlayService::top(games, "plays", 5) {
+                most.push(PlaysPage::statLine(s, st.name, "/spiele/" + st.id.toString(), st.plays.toString() + "×"))
+            }
+            var oldest: List<Component> = []
+            for st in PlayService::top(games, "oldest", 5) {
+                oldest.push(PlaysPage::statLine(s, st.name, "/spiele/" + st.id.toString(), "zuletzt " + PlayService::germanDate(st.last)))
+            }
+            var wins: List<Component> = []
+            for st in PlayService::top(PlayService::playerStats(rows, names), "wins", 5) {
+                wins.push(PlaysPage::statLine(s, st.name, "/spieler/" + st.id.toString(), PlaysPage::count(st.wins, "Sieg", "Siege") + " · " + PlaysPage::count(st.plays, "Partie", "Partien")))
+            }
+            return Component::hbox([
+                W::panel("Am meisten gespielt", Component::vbox(most).withDomId("bg-list")),
+                W::panel("Lange nicht gespielt", Component::vbox(oldest).withDomId("bg-list")),
+                W::panel("Siege", Component::vbox(wins).withDomId("bg-list"))
+            ]).withDomId("bg-cols-playstats")
+        }
+
+        // "Anna 🏆 (42), Ben (30)"
+        fnc playersText(r: PlayRow, names: Map<String, String>) -> String
+        {
+            var parts: List<String> = []
+            for pp in r.players {
+                var t = "?"
+                if (names.contains(pp.playerId.toString())) {
+                    t = names.get(pp.playerId.toString())
+                }
+                if (pp.winner) {
+                    t = t + " 🏆"
+                }
+                if (pp.points.len() > 0) {
+                    t = t + " (" + pp.points + ")"
+                }
+                parts.push(t)
+            }
+            if (parts.len() == 0) {
+                return "keine Mitspieler mehr"
+            }
+            return W::join(parts)
+        }
+
+        fnc line(s: Session, r: PlayRow, names: Map<String, String>, showGame: Bool) -> Component
+        {
+            const id = r.play.id
+            var main: List<Component> = []
+            if (showGame) {
+                main.push(W::link(s, r.gameTitle, "/spiele/" + r.play.gameId.toString()))
+            }
+            main.push(Component::label(PlaysPage::playersText(r, names)).withDomId("bg-play-players"))
+            if (r.play.note.len() > 0) {
+                main.push(W::muted(r.play.note))
+            }
+            var cells: List<Component> = [
+                Component::label(PlayService::germanDate(r.play.playedOn)).withDomId("bg-play-date"),
+                Component::vbox(main).withDomId("bg-play-main")
+            ]
+            if (r.groupName.len() > 0) {
+                cells.push(W::pill(r.groupName, ""))
+            }
+            if (PlayService::mayEdit(s.actor, r.play)) {
+                cells.push(W::small("Bearbeiten", fn(v: String) { Router::open(s, "/partien/" + id.toString() + "/bearbeiten") }).withDomId("bg-btn-secondary-editplay"))
+            }
+            return Component::hbox(cells).withDomId("bg-row")
+        }
+
+        fnc list(s: Session, rows: List<PlayRow>, names: Map<String, String>, showGame: Bool, empty: String) -> Component
+        {
+            if (rows.len() == 0) {
+                return W::empty(empty)
+            }
+            var items: List<Component> = []
+            for r in rows {
+                if (items.len() < 300) {
+                    items.push(PlaysPage::line(s, r, names, showGame))
+                }
+            }
+            if (rows.len() > 300) {
+                items.push(W::muted("Es werden die neuesten 300 Partien angezeigt. Grenze die Auswahl mit den Filtern ein."))
+            }
+            return Component::vbox(items).withDomId("bg-list")
+        }
+
+        // ---------- panels on other pages ----------
+
+        fnc recent(rows: List<PlayRow>, n: Int64) -> List<PlayRow>
+        {
+            var out: List<PlayRow> = []
+            for r in rows {
+                if (out.len() < n) {
+                    out.push(r)
+                }
+            }
+            return out
+        }
+
+        fnc gamePanel(s: Session, gameId: Int64) -> Component
+        {
+            const rows = PlayService::forGame(gameId)
+            if (rows.len() == 0) {
+                return W::panel("Partien", W::empty("Noch keine Partie eingetragen."))
+            }
+            const names = PlayerService::names()
+            var summary = rows.len().toString() + "× gespielt"
+            if (rows.len() == 1) {
+                summary = "Einmal gespielt"
+            }
+            summary = summary + " · zuletzt am " + PlayService::germanDate(rows[0].play.playedOn)
+            var items: List<Component> = [W::muted(summary), PlaysPage::list(s, PlaysPage::recent(rows, 5), names, false, "")]
+            if (rows.len() > 5) {
+                items.push(W::actions([W::small("Alle " + rows.len().toString() + " Partien", fn(v: String) { PlaysPage::showAll(s, gameId, 0) }).withDomId("bg-btn-secondary-allplays")]))
+            }
+            return W::panel("Partien", Component::vbox(items).withStyle("gap:0.5rem;"))
+        }
+
+        fnc playerPanel(s: Session, playerId: Int64) -> Component
+        {
+            const rows = PlayService::forPlayer(playerId)
+            if (rows.len() == 0) {
+                return W::panel("Partien", W::empty("Noch bei keiner Partie dabei."))
+            }
+            const names = PlayerService::names()
+            var wins: Int64 = 0
+            for r in rows {
+                if (r.won(playerId)) {
+                    wins = wins + 1
+                }
+            }
+            const summary = PlaysPage::count(rows.len(), "Partie", "Partien") + " · " + PlaysPage::count(wins, "Sieg", "Siege")
+            var items: List<Component> = [W::muted(summary), PlaysPage::list(s, PlaysPage::recent(rows, 5), names, true, "")]
+            if (rows.len() > 5) {
+                items.push(W::actions([W::small("Alle " + rows.len().toString() + " Partien", fn(v: String) { PlaysPage::showAll(s, 0, playerId) }).withDomId("bg-btn-secondary-allplays")]))
+            }
+            return W::panel("Partien", Component::vbox(items).withStyle("gap:0.5rem;"))
+        }
+
+        // ---------- form ----------
+
+        fnc setPlayers(f: PlayForm, ids: List<Int64>) -> Nothing
+        {
+            f.players = ids
+            var winners: List<Int64> = []
+            for w in f.winners {
+                if (ids.contains(w)) {
+                    winners.push(w)
+                }
+            }
+            f.winners = winners
+        }
+
+        // Choosing a group takes over its members as players.
+        fnc setGroup(f: PlayForm, groupId: Int64) -> Nothing
+        {
+            f.groupId = groupId
+            if (groupId > 0) {
+                PlaysPage::setPlayers(f, GroupService::memberIds(groupId))
+            }
+        }
+
+        fnc setWinner(f: PlayForm, playerId: Int64, won: Bool) -> Nothing
+        {
+            var winners: List<Int64> = []
+            for w in f.winners {
+                if (w != playerId) {
+                    winners.push(w)
+                }
+            }
+            if (won) {
+                winners.push(playerId)
+            }
+            f.winners = winners
+        }
+
+        fnc renderForm(s: Session) -> Component
+        {
+            const f = s.playForm
+            if (s.playEditId > 0 && !PlayService::mayEdit(s.actor, PlayService::find(s.playEditId))) {
+                return PlaysPage::readOnly(s)
+            }
+            var title = "Partie eintragen"
+            var actions: List<Component> = [
+                W::btn("Speichern", fn(v: String) { PlaysPage::save(s) }).withDomId("bg-submit-play"),
+                W::btn2("Abbrechen", fn(v: String) { PlaysPage::leave(s) })
+            ]
+            if (s.playEditId > 0) {
+                title = "Partie bearbeiten"
+                const id = s.playEditId
+                actions.push(W::danger("Löschen", fn(v: String) { Confirm::ask(s, "Soll diese Partie gelöscht werden?", "deletePlay", id) }))
+            }
+            var gameLabels: List<String> = ["– Spiel wählen –"]
+            var gameIds: List<String> = ["0"]
+            for g in GameService::all() {
+                gameLabels.push(g.title)
+                gameIds.push(g.id.toString())
+            }
+            var groupLabels: List<String> = ["– keine Gruppe –"]
+            var groupIds: List<String> = ["0"]
+            for g in GroupService::list() {
+                groupLabels.push(g.name)
+                groupIds.push(g.id.toString())
+            }
+            const top = Component::hbox([
+                W::field("Spiel *", W::choice(gameLabels, gameIds, f.gameId.toString(), fn(v: String) { f.gameId = W::num(v) }).withDomId("bg-play-game")),
+                W::field("Datum *", Component::datePicker(f.date, fn(v: String) { f.date = v }).withDomId("bg-play-day")),
+                W::field("Gruppe (übernimmt die Mitglieder)", W::choice(groupLabels, groupIds, f.groupId.toString(), fn(v: String) { PlaysPage::setGroup(f, W::num(v)) }).withDomId("bg-play-group"))
+            ]).withDomId("bg-formgrid-play")
+            return Component::vbox([
+                W::pageHead(title, []),
+                W::panel("", Component::vbox([
+                    top,
+                    W::field("Mitspieler * (" + f.players.len().toString() + ")", W::playerChecks(PlayerService::list(), f.players, fn(ids: List<Int64>) { PlaysPage::setPlayers(f, ids) })),
+                    PlaysPage::results(f),
+                    W::field("Notiz (optional)", Component::textArea(f.note, fn(v: String) { f.note = v }).withDomId("bg-play-note")),
+                    W::actions(actions)
+                ]).withStyle("gap:1rem;"))
+            ]).withStyle("gap:1rem;")
+        }
+
+        // Winner and points per chosen player, both optional.
+        fnc results(f: PlayForm) -> Component
+        {
+            if (f.players.len() == 0) {
+                return Component::none()
+            }
+            var rows: List<Component> = []
+            for p in PlayerService::list() {
+                if (f.players.contains(p.id)) {
+                    const pid = p.id
+                    var won: List<String> = []
+                    if (f.winners.contains(pid)) {
+                        won.push("🏆 gewonnen")
+                    }
+                    rows.push(Component::hbox([
+                        Component::label(p.name).withDomId("bg-play-name"),
+                        Component::checkboxGroup(["🏆 gewonnen"], won, fn(v: String) { PlaysPage::setWinner(f, pid, v.len() > 0) }).withDomId("bg-play-won"),
+                        Component::hbox([
+                            W::muted("Punkte"),
+                            Component::textField(f.pointsOf(pid), fn(v: String) { f.points.insert(pid.toString(), v) }).withDomId("bg-play-points")
+                        ]).withDomId("bg-play-pointbox")
+                    ]).withDomId("bg-row-result"))
+                }
+            }
+            return W::field("Ergebnis (optional)", Component::vbox(rows).withDomId("bg-list"))
+        }
+
+        fnc readOnly(s: Session) -> Component
+        {
+            const p = PlayService::find(s.playEditId)
+            var row: PlayRow = new PlayRow()
+            for r in PlayService::rows() {
+                if (r.play.id == p.id) {
+                    row = r
+                }
+            }
+            return Component::vbox([
+                W::pageHead("Partie", []),
+                W::panel("", Component::vbox([
+                    PlaysPage::line(s, row, PlayerService::names(), true),
+                    W::muted("Ändern können nur, wer die Partie eingetragen hat, und Administratoren."),
+                    W::actions([W::btn2("Zurück", fn(v: String) { Router::open(s, "/partien") })])
+                ]).withStyle("gap:0.75rem;"))
+            ]).withStyle("gap:1rem;")
+        }
+    }
+}

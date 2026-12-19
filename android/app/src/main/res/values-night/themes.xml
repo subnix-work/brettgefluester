@@ -7,4 +7,12 @@
         <item name="android:textColorAlertDialogListItem">@color/text</item>
         <item name="android:colorControlNormal">@color/text2</item>
     </style>
+
+    <style name="Brett.DialogButton" parent="android:Widget.Material.Button.Borderless.Colored">
+        <item name="android:textColor">@color/primary_text</item>
+    </style>
+
+    <style name="Brett.DatePicker" parent="android:Widget.Material.DatePicker">
+        <item name="android:headerBackground">@color/primary</item>
+    </style>
 </resources>

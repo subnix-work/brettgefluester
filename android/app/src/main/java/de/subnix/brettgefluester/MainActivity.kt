@@ -416,8 +416,11 @@ class MainActivity : AppCompatActivity() {
             expectedPath = null
         } else if (stack.lastOrNull() != path) {
             val top = stack.lastOrNull()
+            val earlier = stack.lastIndexOf(path)
             when {
                 Section.isRoot(path) -> resetStack(path)
+                // Back to a page that is already on the stack (save or cancel in a form): go back to it.
+                earlier >= 0 -> while (stack.size > earlier + 1) stack.removeAt(stack.size - 1)
                 // After saving a form the web app shows the result page: replace the form.
                 top != null && (top.endsWith("/neu") || top.endsWith("/bearbeiten")) -> stack[stack.size - 1] = path
                 else -> stack.add(path)
@@ -530,6 +533,7 @@ class MainActivity : AppCompatActivity() {
         if (s.user.isNotBlank()) popup.menu.findItem(R.id.action_profile).title = "${getString(R.string.menu_profile)} (${s.user})"
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.action_plays -> openPage("/partien")
                 R.id.action_profile -> openPage("/profil")
                 R.id.action_users -> openPage("/benutzer")
                 R.id.action_bio_off -> { bio.disable(); snack(getString(R.string.bio_disabled)) }

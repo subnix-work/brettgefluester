@@ -55,6 +55,11 @@ namespace ui
                 Router::go(s, "groups", "/gruppen")
                 s.ok("Die Gruppe wurde gelöscht.")
             }
+            if (action == "deletePlay") {
+                PlayService::delete(s.actor, target)
+                PlaysPage::leave(s)
+                s.ok("Die Partie wurde gelöscht.")
+            }
             if (action == "deleteUser") {
                 UserService::delete(s.actor, target)
                 s.ok("Das Benutzerkonto wurde gelöscht.")

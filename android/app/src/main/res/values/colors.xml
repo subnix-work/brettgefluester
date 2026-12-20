@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same palette as static/app.css of the web app. -->
+    <color name="light_base">#F7F3EC</color>
+    <color name="light_surface">#FFFDF9</color>
+    <color name="light_container">#EFE8DC</color>
+    <color name="light_text">#2B2520</color>
+    <color name="light_text2">#6B6158</color>
+    <color name="light_primary">#B4532A</color>
+    <color name="light_primary_text">#9A4521</color>
+    <color name="light_primary_10">#F8E6DC</color>
+    <color name="light_border">#E3D9CB</color>
+    <color name="light_error">#B3261E</color>
+
+    <color name="dark_base">#171412</color>
+    <color name="dark_surface">#221E1B</color>
+    <color name="dark_container">#2E2925</color>
+    <color name="dark_text">#F1EBE4</color>
+    <color name="dark_text2">#C2B7AB</color>
+    <color name="dark_primary">#F0956B</color>
+    <color name="dark_primary_text">#F7AD8A</color>
+    <color name="dark_primary_10">#45291C</color>
+    <color name="dark_border">#3D3631</color>
+    <color name="dark_error">#FFB4AB</color>
+
+    <color name="base">@color/light_base</color>
+    <color name="surface">@color/light_surface</color>
+    <color name="text">@color/light_text</color>
+    <color name="text2">@color/light_text2</color>
+    <color name="primary">@color/light_primary</color>
+    <color name="primary_text">@color/light_primary_text</color>
+    <color name="container">@color/light_container</color>
+    <color name="primary_10">@color/light_primary_10</color>
+    <color name="border">@color/light_border</color>
+    <color name="icon_bg">#B4532A</color>
+    <color name="icon_die">#FFFDF9</color>
+</resources>

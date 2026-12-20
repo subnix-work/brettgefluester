@@ -92,9 +92,12 @@ namespace service
             DB::raw("DELETE FROM group_member WHERE group_id = $1 AND player_id = $2", [groupId.toString(), playerId.toString()])
         }
 
+        // Plays of the group stay in the history, just without the group.
         fnc delete(id: Int64) -> Nothing
         {
-            DB::of(PlayGroup).delete(GroupService::find(id))
+            const g = GroupService::find(id)
+            DB::raw("UPDATE play SET group_id = 0 WHERE group_id = $1", [id.toString()])
+            DB::of(PlayGroup).delete(g)
         }
 
         fnc memberIds(groupId: Int64) -> List<Int64>

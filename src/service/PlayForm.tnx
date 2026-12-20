@@ -1,0 +1,39 @@
+namespace service
+{
+    // Raw input of the play form; PlayService validates it.
+    class PlayForm
+    {
+        var gameId: Int64
+        // "YYYY-MM-DD"
+        var date: String
+        // 0 = no group
+        var groupId: Int64
+        var players: List<Int64>
+        var winners: List<Int64>
+        // player id -> points as typed ("" = none)
+        var points: Map<String, String>
+        var note: String
+
+        fnc blank(date: String) -> PlayForm
+        {
+            const f = new PlayForm()
+            f.gameId = 0
+            f.date = date
+            f.groupId = 0
+            f.players = []
+            f.winners = []
+            f.points = Map::new()
+            f.note = ""
+            return f
+        }
+
+        fn pointsOf(playerId: Int64) -> String
+        {
+            const k = playerId.toString()
+            if (this.points.contains(k)) {
+                return this.points.get(k)
+            }
+            return ""
+        }
+    }
+}

@@ -13,7 +13,7 @@ class TestDb
             println("Refusing to run: PGDATABASE must name a test database ending in _test, got '" + db + "'")
             exit(1)
         }
-        DB::raw("TRUNCATE app_user, user_session, player, user_player, game, game_owner, rating, play_group, group_member, game_image, player_image RESTART IDENTITY CASCADE", [])
+        DB::raw("TRUNCATE app_user, user_session, player, user_player, game, game_owner, rating, play_group, group_member, game_image, player_image, play, play_player RESTART IDENTITY CASCADE", [])
     }
 
     fnc admin() -> Actor

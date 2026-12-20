@@ -12,6 +12,10 @@ class Main
         if (admin.len() > 0) {
             println("Administrator angelegt: " + admin)
         }
+        const linked = UserService::ensureAllPlayers()
+        if (linked > 0) {
+            println("Spieler für " + linked.toString() + " Konto/Konten angelegt oder verknüpft")
+        }
         UserService::purgeExpiredSessions()
         Media::key()
         println("Brettgeflüster läuft: HTTP :8080, WebSocket :8088 (öffentlich :" + Config::publicWsPort().toString() + ")")

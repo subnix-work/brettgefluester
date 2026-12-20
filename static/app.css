@@ -113,7 +113,7 @@ a { text-decoration: none; }
 [id^="bg-pill-ok"] { background: rgba(46,125,79,0.14); color: var(--tinox-success); }
 [id^="bg-pill-warn"] { background: rgba(200,150,0,0.16); color: var(--bg-warn); }
 [id^="bg-stars"] { color: var(--bg-star); letter-spacing: 0.05em; font-size: 1.05rem; white-space: nowrap; }
-[id^="bg-stars-none"] { color: var(--bg-star-off); }
+[id^="bg-stars-none"] { color: var(--bg-star-off); white-space: normal; letter-spacing: 0; font-size: 0.95rem; }
 [id^="bg-rate"] { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem !important; }
 [id^="bg-rate"] button {
   min-height: 40px; min-width: 40px; padding: 0 0.35rem; font-size: 1.6rem; line-height: 1;
@@ -150,8 +150,8 @@ html[data-bg-theme="dark"] [id^="bg-btn-danger"] { color: #3a0906 !important; }
 [id^="bg-reason"]::before { content: "✓ "; color: var(--tinox-success); font-weight: 700; }
 [id^="bg-warning"]::before { content: "! "; color: var(--bg-warn); font-weight: 700; }
 [id^="bg-reason"], [id^="bg-warning"] { font-size: 0.92rem; }
-[id^="bg-login"] { max-width: 26rem; margin: 8vh auto 0; width: 100%; }
-[id^="bg-login"] h1 { font-size: 2rem; margin-bottom: 0.25rem; }
+[id^="bg-login"]:not(input) { max-width: 26rem; margin: 8vh auto 0; width: 100%; }
+[id^="bg-login"]:not(input) h1 { font-size: 2rem; margin-bottom: 0.25rem; }
 [id^="bg-toggle"] { display: flex; gap: 0 !important; border: 1px solid var(--tinox-glass-border); border-radius: 999px; overflow: hidden; align-self: flex-start; }
 [id^="bg-toggle"] button { border-radius: 0; background: transparent; color: var(--tinox-text); min-height: 38px; padding: 0.3rem 0.9rem; }
 [id^="bg-toggle"] button[id^="bg-toggle-on"] { background: var(--tinox-primary); color: var(--tinox-primary-contrast); }
@@ -171,3 +171,19 @@ table.tinox-datagrid { width: 100%; border-radius: 12px; overflow: hidden; }
 [id^="bg-crumbs"] a { padding: 0.1rem 0.2rem; }
 .tinox-checkbox-group { flex-direction: row !important; flex-wrap: wrap; gap: 0.4rem 1.1rem !important; }
 .tinox-checkbox-group label { cursor: pointer; }
+
+/* Play history */
+[id^="bg-play-date"] { min-width: 5.6rem; font-variant-numeric: tabular-nums; color: var(--tinox-text2); font-size: 0.9rem; align-self: flex-start; padding-top: 0.1rem; }
+[id^="bg-play-players"] { font-size: 0.92rem; }
+[id^="bg-row"] > [id^="bg-play-main"] { flex: 1 1 0; min-width: 0; gap: 0.1rem !important; }
+[id^="bg-row"]:has(> [id^="bg-play-main"]) { flex-wrap: nowrap; align-items: flex-start; }
+[id^="bg-row"]:has(> [id^="bg-play-main"]) button { flex: none; }
+[id^="bg-play-name"] { font-weight: 600; min-width: 8rem; }
+[id^="bg-row-result"] > :nth-child(2) { flex: 1 1 auto; }
+[id^="bg-play-pointbox"] { align-items: center; gap: 0.5rem !important; }
+[id^="bg-field"] input[id^="bg-play-points"] { width: 6.5rem !important; }
+@media (max-width: 640px) {
+  [id^="bg-play-name"] { min-width: 0; flex: 1 1 100%; }
+  [id^="bg-formgrid-playfilter"] { grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  [id^="bg-cols-playstats"] { order: 3; }
+}

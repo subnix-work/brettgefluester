@@ -137,4 +137,33 @@
     var btn = form.querySelector("[id^='bg-submit']");
     if (btn) setTimeout(function () { btn.click(); }, 60);
   });
+
+  // Live search: fields whose id starts with "bg-search" report their value shortly after typing
+  // instead of only on blur. While such a field has the focus, value updates from the server are
+  // ignored, so an answer to an older keystroke cannot overwrite what was typed since.
+  var valueProp = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  function guardLive(el) {
+    if (el.bgLive) return;
+    el.bgLive = true;
+    Object.defineProperty(el, "value", {
+      configurable: true,
+      get: function () { return valueProp.get.call(this); },
+      set: function (v) { if (document.activeElement !== this) valueProp.set.call(this, v); }
+    });
+  }
+  var liveTimer = null;
+  document.addEventListener("input", function (ev) {
+    var el = ev.target;
+    if (!el || el.tagName !== "INPUT" || !el.id || el.id.indexOf("bg-search") !== 0) return;
+    guardLive(el);
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(function () { el.dispatchEvent(new Event("change")); }, 250);
+  });
+  document.addEventListener("keydown", function (ev) {
+    var el = ev.target;
+    if (ev.key !== "Escape" || !el || !el.id || el.id.indexOf("bg-search") !== 0 || !el.value) return;
+    el.blur();
+    valueProp.set.call(el, "");
+    el.dispatchEvent(new Event("change"));
+  });
 })();

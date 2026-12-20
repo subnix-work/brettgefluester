@@ -10,10 +10,16 @@ Gebaut mit [Tinox](https://github.com/subnix-work/tinox) (Backend und Tinox-UI),
 
 ## Funktionen
 
-- **Spiele**: Titel, Beschreibung, Cover (Upload oder URL), Spieleranzahl (min./max./optimal), Spieldauer, Mindestalter, Kategorie, Schwierigkeitsgrad, Besitzer (auch mehrere), optionaler BoardGameGeek-Link. Suche, Filter (Kategorie, Spieleranzahl, Spieldauer, Schwierigkeit, Besitzer) und Sortierung, als Karten oder Tabelle.
+- **Spiele**: Titel, Beschreibung, Cover (Upload oder URL), Spieleranzahl (min./max./optimal), Spieldauer, Mindestalter, Kategorie, Schwierigkeitsgrad, Besitzer (auch mehrere), optionaler BoardGameGeek-Link. Suche, Filter (Kategorie, Spieleranzahl, Spieldauer, Mindestalter, Schwierigkeit, Besitzer) und Sortierung, als Karten oder Tabelle.
 - **Spieler**: mit oder ohne Benutzerkonto, Profilbild, eigene Spiele, Bewertungen und Gruppen.
 - **Bewertungen** mit 1–5 Sternen: 1 Spiele ich nicht gerne · 2 Eher ungern · 3 Spiele ich gelegentlich · 4 Spiele ich gerne · 5 Eines meiner Lieblingsspiele. Pro Spieler und Spiel eine Bewertung, jederzeit änderbar. Angezeigt werden Durchschnitt, Verteilung und Einzelbewertungen. Nicht bewertete Spiele gelten nicht als schlecht.
 - **Gruppen**: feste Runden und spontane Runden, mit den Lieblingsspielen der Gruppe.
+- **Partien (Spielhistorie)**:
+  - Festhalten, wann welches Spiel mit wem gespielt wurde, optional mit Gruppe, Gewinnern, Punkten und Notiz.
+  - Eintragen über „Partien“ oder direkt auf der Seite eines Spiels. Wählt man eine Gruppe, werden ihre Mitglieder als Mitspieler übernommen.
+  - Die Historie lässt sich nach Spiel, Spieler, Gruppe und Zeitraum filtern. Dazu kommen Statistiken: am meisten gespielt, lange nicht gespielt, Siege pro Spieler.
+  - Spiel- und Spielerseiten zeigen die letzten Partien.
+  - Eintragen darf jeder angemeldete Benutzer. Ändern und löschen dürfen nur, wer die Partie eingetragen hat, und Administratoren.
 - **Spielvorschläge** für eine Gruppe oder eine spontan zusammengestellte Runde, mit Begründung (siehe unten).
 - **Übersicht**: Zahlen, bestbewertete Spiele, persönliche Lieblingsspiele, zuletzt hinzugefügt, Schnellzugriff auf Vorschläge.
 - **Benutzer und Rechte**: Anmeldung mit Benutzername und Passwort, Rollen *Administrator* und *Benutzer*, Konten mit Spielern verknüpfbar, Konten sperren und Passwörter zurücksetzen.
@@ -72,6 +78,7 @@ Alle Einstellungen kommen aus Umgebungsvariablen. Docker Compose liest sie aus `
 |---|---|---|
 | `POSTGRES_PASSWORD` | – (Pflicht) | Passwort der Datenbank |
 | `POSTGRES_DB` / `POSTGRES_USER` | `brettgefluester` | Datenbankname und -benutzer |
+| `BG_BIND_ADDRESS` | leer = alle Adressen | Adresse auf dem Host, auf der beide Ports lauschen, z. B. `192.168.1.20` (nur diese Netzwerkkarte) oder `127.0.0.1` (nur lokal, etwa hinter einem Reverse-Proxy auf demselben Rechner); IPv6 in eckigen Klammern, z. B. `[::1]` |
 | `BG_HTTP_PORT` | `8080` | Port der Weboberfläche auf dem Host |
 | `BG_WS_PORT` | `8088` | WebSocket-Port auf dem Host |
 | `BG_PUBLIC_WS_PORT` | = `BG_WS_PORT` | Port, den der Browser für den WebSocket nutzt (hinter einem Reverse-Proxy z. B. `443`) |
@@ -88,7 +95,7 @@ Zwei Wege:
 - **Im Browser** (Standard): Solange es kein Konto gibt, zeigt die App eine Einrichtungsseite. Dort legst du Benutzername und Passwort (mindestens 8 Zeichen) des ersten Administrators fest. Sobald ein Konto existiert, ist die Seite gesperrt.
 - **Per Umgebungsvariable**: `BG_ADMIN_USERNAME` und `BG_ADMIN_PASSWORD` in `.env` setzen. Beim Start wird der Administrator angelegt, falls es noch keinen gibt. Danach kannst du die Variablen wieder leeren. Mit `BG_ALLOW_WEB_SETUP=false` ist die Einrichtung im Browser ganz abgeschaltet.
 
-Weitere Konten legen Administratoren unter **Benutzer** an. Dort verknüpfen sie Konten auch mit Spielern. Ein verknüpftes Konto bewertet für seinen Spieler; Spieler ohne Konto können von allen angemeldeten Benutzern mitbewertet werden. Löschen von Spielen, Spielern und Konten ist Administratoren vorbehalten.
+Weitere Konten legen Administratoren unter **Benutzer** an. **Jedes Konto ist zugleich ein Spieler:** Beim Anlegen entsteht automatisch ein Spieler mit dem Benutzernamen; gibt es schon einen gleichnamigen Spieler ohne Konto, wird dieser übernommen. Alternativ wählt der Administrator beim Anlegen oder später einen vorhandenen Spieler ohne Konto aus (ein dabei ersetzter, noch unbenutzter Spieler wird entfernt). Ein Konto bewertet für seinen Spieler; Spieler ohne Konto (z. B. Gäste) können von allen angemeldeten Benutzern mitbewertet werden. Spieler mit Konto lassen sich erst löschen, wenn das Konto gelöscht ist; beim Löschen eines Kontos bleibt der Spieler mit seinen Bewertungen erhalten. Löschen von Spielen, Spielern und Konten ist Administratoren vorbehalten.
 
 ## Hinter einem Reverse-Proxy (HTTPS)
 
@@ -118,16 +125,18 @@ Das Schema wird beim Start automatisch über Changesets in `migrations/changelog
 | `app_user` | Benutzerkonten: Benutzername (eindeutig), Passwort-Hash, Salt, Rolle (`ADMIN`/`USER`), aktiv |
 | `user_session` | Anmeldungen: Token-Hash, Konto, Ablaufzeit |
 | `player` | Spieler (mit oder ohne Konto) |
-| `user_player` | Verknüpfung Konto ↔ Spieler (je höchstens eine) |
+| `user_player` | Verknüpfung Konto ↔ Spieler (jedes Konto genau einen Spieler) |
 | `game` | Spiele mit allen Angaben (Spieleranzahl, optimal von/bis, Dauer, Alter, Kategorie, Schwierigkeit, BGG-Link) |
 | `game_owner` | Besitz: Spiel ↔ Spieler (n:m) |
 | `rating` | Bewertungen 1–5, eindeutig pro Spiel und Spieler |
 | `play_group` | Gruppen (`FEST`/`SPONTAN`) |
 | `group_member` | Mitglieder: Gruppe ↔ Spieler (n:m) |
 | `game_image`, `player_image` | Hochgeladene Bilder (Base64) |
+| `play` | Partien: Spiel, Datum (`YYYY-MM-DD`), optionale Gruppe, Notiz, eingetragen von |
+| `play_player` | Mitspieler einer Partie, mit Gewinner-Markierung und optionalen Punkten |
 | `app_setting` | Interne Einstellungen, z. B. der zufällig erzeugte Schlüssel für Bildsignaturen |
 
-Fremdschlüssel löschen abhängige Daten mit (`ON DELETE CASCADE`): Wird ein Spieler gelöscht, verschwinden seine Bewertungen, Besitzeinträge und Gruppenmitgliedschaften. Check-Constraints sichern Sterne (1–5), Rollen, Gruppenarten und Spieleranzahlen ab.
+Fremdschlüssel löschen abhängige Daten mit (`ON DELETE CASCADE`): Wird ein Spieler gelöscht, verschwinden seine Bewertungen, Besitzeinträge und Gruppenmitgliedschaften. Aus Partien wird er nur entfernt, die Partien selbst bleiben. Wird ein Spiel gelöscht, gehen seine Partien mit. Wird eine Gruppe oder ein Konto gelöscht, bleiben die Partien ohne Gruppe bzw. ohne Autor erhalten. Check-Constraints sichern Sterne (1–5), Rollen, Gruppenarten und Spieleranzahlen ab.
 
 ## Backup und Wiederherstellung
 

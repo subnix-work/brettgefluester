@@ -1,0 +1,20 @@
+import tinox.core.db
+
+namespace domain
+{
+    // One played game ("Partie"). The date is stored as "YYYY-MM-DD" (sorts like a date).
+    @Entity
+    @Table("play")
+    class Play
+    {
+        @Id @GeneratedValue var id: Int64
+        @Column("game_id") var gameId: Int64
+        @Column("played_on") var playedOn: String
+        // 0 = no group
+        @Column("group_id") var groupId: Int64
+        @Column("note") var note: String
+        // user who entered it, 0 = account deleted
+        @Column("created_by") var createdBy: Int64
+        @Column("created_at") var createdAt: Int64
+    }
+}

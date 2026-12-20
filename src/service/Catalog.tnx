@@ -93,8 +93,7 @@ namespace service
             const g = r.game
             const term = q.search.trim().toLowerCase()
             if (term.len() > 0) {
-                const hay = (g.title + " " + g.category + " " + g.description).toLowerCase()
-                if (!hay.contains(term)) {
+                if (!Catalog::textMatches(g, term)) {
                     return false
                 }
             }
@@ -112,6 +111,9 @@ namespace service
             if (q.maxDuration > 0 && r.game.playTime > q.maxDuration) {
                 return false
             }
+            if (q.maxAge > 0 && r.game.minAge > q.maxAge) {
+                return false
+            }
             if (q.complexity > 0 && r.game.complexity != q.complexity) {
                 return false
             }
@@ -119,6 +121,20 @@ namespace service
                 return false
             }
             return true
+        }
+
+        // Title and category match anywhere; the description only at the start of a word, so that
+        // e.g. "exit" finds the EXIT games but not every description containing "Komplexität".
+        fnc textMatches(g: Game, term: String) -> Bool
+        {
+            if ((g.title + " " + g.category).toLowerCase().contains(term)) {
+                return true
+            }
+            var words = " " + g.description.toLowerCase() + " "
+            for sep in ["\n", "(", ")", ",", ".", ":", ";", "!", "?", "/", "-", "„", "“", "\""] {
+                words = words.replace(sep, " ")
+            }
+            return words.contains(" " + term)
         }
 
         fnc search(rows: List<GameRow>, q: GameQuery) -> List<GameRow>

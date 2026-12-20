@@ -44,6 +44,8 @@ namespace ui
             if (s.page == "players") { return PlayersPage::render(s) }
             if (s.page == "player") { return PlayerDetailPage::render(s) }
             if (s.page == "groups") { return GroupsPage::render(s) }
+            if (s.page == "plays") { return PlaysPage::render(s) }
+            if (s.page == "playForm") { return PlaysPage::renderForm(s) }
             if (s.page == "group") { return GroupsPage::renderGroup(s) }
             if (s.page == "suggest") { return SuggestPage::render(s) }
             if (s.page == "users") { return UsersPage::render(s) }
@@ -73,6 +75,9 @@ namespace ui
             if (s.page == "group") {
                 return "groups"
             }
+            if (s.page == "playForm") {
+                return "plays"
+            }
             return s.page
         }
 
@@ -83,6 +88,7 @@ namespace ui
                 Layout::navLink(s, "Spiele", "/spiele", "games"),
                 Layout::navLink(s, "Spieler", "/spieler", "players"),
                 Layout::navLink(s, "Gruppen", "/gruppen", "groups"),
+                Layout::navLink(s, "Partien", "/partien", "plays"),
                 Layout::navLink(s, "Vorschläge", "/vorschlaege", "suggest")
             ]
             if (s.actor.isAdmin()) {
@@ -129,6 +135,8 @@ namespace ui
             names.insert("player", "Spieler")
             names.insert("groups", "Gruppen")
             names.insert("group", "Gruppe")
+            names.insert("plays", "Partien")
+            names.insert("playForm", "Partie")
             names.insert("suggest", "Spielvorschläge")
             names.insert("users", "Benutzer")
             names.insert("profile", "Profil")

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/action_theme" android:icon="@drawable/ic_moon"
+        android:title="@string/menu_theme_dark" app:showAsAction="always" />
+    <item android:id="@+id/action_more" android:icon="@drawable/ic_more"
+        android:title="@string/menu_more" app:showAsAction="always" />
+</menu>

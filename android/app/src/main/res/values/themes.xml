@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Brett" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorOnPrimary">@color/surface</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/text</item>
+        <item name="colorOnSurfaceVariant">@color/text2</item>
+        <item name="colorPrimaryContainer">@color/primary_10</item>
+        <item name="colorOnPrimaryContainer">@color/primary_text</item>
+        <item name="colorSecondaryContainer">@color/primary_10</item>
+        <item name="colorOnSecondaryContainer">@color/text</item>
+        <item name="colorSurfaceContainerLowest">@color/surface</item>
+        <item name="colorSurfaceContainerLow">@color/surface</item>
+        <item name="colorSurfaceContainer">@color/surface</item>
+        <item name="colorSurfaceContainerHigh">@color/surface</item>
+        <item name="colorSurfaceContainerHighest">@color/container</item>
+        <item name="colorOutline">@color/text2</item>
+        <item name="colorOutlineVariant">@color/border</item>
+        <item name="android:colorBackground">@color/base</item>
+        <item name="android:windowBackground">@color/base</item>
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="android:alertDialogTheme">@style/Brett.WebDialog</item>
+        <item name="android:datePickerDialogTheme">@style/Brett.DateDialog</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Framework dialogs the WebView opens itself (the list of a <select>). -->
+    <style name="Brett.WebDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="android:windowBackground">@drawable/web_dialog_bg</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorAlertDialogListItem">@color/text</item>
+        <item name="android:colorControlNormal">@color/text2</item>
+    </style>
+
+    <!-- Calendar of <input type="date"> in the WebView: header in the app colour. -->
+    <style name="Brett.DateDialog" parent="Brett.WebDialog">
+        <item name="android:datePickerStyle">@style/Brett.DatePicker</item>
+        <item name="android:buttonBarButtonStyle">@style/Brett.DialogButton</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Brett.DialogButton</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Brett.DialogButton</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Brett.DialogButton</item>
+    </style>
+
+    <style name="Brett.DialogButton" parent="android:Widget.Material.Light.Button.Borderless.Colored">
+        <item name="android:textColor">@color/primary_text</item>
+    </style>
+
+    <style name="Brett.DatePicker" parent="android:Widget.Material.Light.DatePicker">
+        <item name="android:headerBackground">@color/primary</item>
+    </style>
+
+    <!-- Popup menus follow the web theme, independent of the system night mode. -->
+    <style name="ThemeOverlay.Brett.Popup.Light" parent="ThemeOverlay.Material3.Light">
+        <item name="colorSurface">@color/light_surface</item>
+        <item name="colorSurfaceContainer">@color/light_surface</item>
+        <item name="colorOnSurface">@color/light_text</item>
+        <item name="android:textColorPrimary">@color/light_text</item>
+        <item name="android:textColorSecondary">@color/light_text2</item>
+        <item name="android:colorBackground">@color/light_surface</item>
+    </style>
+
+    <style name="ThemeOverlay.Brett.Popup.Dark" parent="ThemeOverlay.Material3.Dark">
+        <item name="colorSurface">@color/dark_container</item>
+        <item name="colorSurfaceContainer">@color/dark_container</item>
+        <item name="colorOnSurface">@color/dark_text</item>
+        <item name="android:textColorPrimary">@color/dark_text</item>
+        <item name="android:textColorSecondary">@color/dark_text2</item>
+        <item name="android:colorBackground">@color/dark_container</item>
+    </style>
+
+    <style name="ThemeOverlay.Brett.Dialog.Light" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/light_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/light_surface</item>
+        <item name="colorOnSurface">@color/light_text</item>
+        <item name="colorOnSurfaceVariant">@color/light_text2</item>
+        <item name="colorPrimary">@color/light_primary_text</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="android:textColorPrimary">@color/light_text</item>
+        <item name="android:textColorSecondary">@color/light_text2</item>
+    </style>
+
+    <style name="ThemeOverlay.Brett.Dialog.Dark" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/dark_container</item>
+        <item name="colorSurfaceContainerHigh">@color/dark_container</item>
+        <item name="colorOnSurface">@color/dark_text</item>
+        <item name="colorOnSurfaceVariant">@color/dark_text2</item>
+        <item name="colorPrimary">@color/dark_primary_text</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="android:textColorPrimary">@color/dark_text</item>
+        <item name="android:textColorSecondary">@color/dark_text2</item>
+    </style>
+
+    <style name="Theme.Brett.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/base</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_bg</item>
+        <item name="postSplashScreenTheme">@style/Theme.Brett</item>
+    </style>
+</resources>

@@ -19,7 +19,8 @@ namespace ui
             const stats = Component::hbox([
                 DashboardPage::stat("Brettspiele", GameService::count(), "/spiele", s),
                 DashboardPage::stat("Spieler", PlayerService::count(), "/spieler", s),
-                DashboardPage::stat("Gruppen", GroupService::count(), "/gruppen", s)
+                DashboardPage::stat("Gruppen", GroupService::count(), "/gruppen", s),
+                DashboardPage::stat("Partien", PlayService::count(), "/partien", s)
             ]).withDomId("bg-stats")
             var top: List<Component> = []
             for r in Catalog::topRated(rows, 5) {

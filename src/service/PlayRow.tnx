@@ -1,0 +1,34 @@
+import domain
+
+namespace service
+{
+    // A play with what lists need to show it.
+    class PlayRow
+    {
+        var play: Play
+        var gameTitle: String
+        // "" = no group
+        var groupName: String
+        var players: List<PlayPlayer>
+
+        fn hasPlayer(playerId: Int64) -> Bool
+        {
+            for p in this.players {
+                if (p.playerId == playerId) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        fn won(playerId: Int64) -> Bool
+        {
+            for p in this.players {
+                if (p.playerId == playerId && p.winner) {
+                    return true
+                }
+            }
+            return false
+        }
+    }
+}

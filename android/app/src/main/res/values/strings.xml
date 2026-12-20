@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Brettgeflüster</string>
+    <string name="nav_home">Übersicht</string>
+    <string name="nav_games">Spiele</string>
+    <string name="nav_players">Spieler</string>
+    <string name="nav_groups">Gruppen</string>
+    <string name="nav_suggest">Vorschläge</string>
+    <string name="menu_theme_dark">Dunkles Design</string>
+    <string name="menu_theme_light">Helles Design</string>
+    <string name="menu_more">Weitere Optionen</string>
+    <string name="menu_plays">Partien</string>
+    <string name="menu_profile">Profil</string>
+    <string name="menu_users">Benutzer verwalten</string>
+    <string name="menu_logout">Abmelden</string>
+    <string name="back">Zurück</string>
+    <string name="offline_title">Keine Verbindung</string>
+    <string name="offline_text">Brettgeflüster ist gerade nicht erreichbar. Prüfe deine Internetverbindung.</string>
+    <string name="offline_retry">Erneut versuchen</string>
+    <string name="reconnecting">Verbindung wird wiederhergestellt …</string>
+    <string name="pick_image">Cover auswählen</string>
+    <string name="take_photo">Foto aufnehmen</string>
+    <string name="no_app_for_link">Keine App zum Öffnen dieses Links gefunden.</string>
+    <string name="bio_button">Biometrisch anmelden</string>
+    <string name="bio_login_title">Bei Brettgeflüster anmelden</string>
+    <string name="bio_login_subtitle">als %1$s</string>
+    <string name="bio_use_password">Passwort verwenden</string>
+    <string name="bio_enroll_title">Biometrische Anmeldung einrichten</string>
+    <string name="bio_enroll_subtitle">Bestätige mit Fingerabdruck oder Gesicht</string>
+    <string name="bio_offer_title">Biometrisch anmelden?</string>
+    <string name="bio_offer_text">Möchtest du dich auf diesem Gerät künftig mit Fingerabdruck oder Gesicht anmelden? Dein Passwort wird dafür verschlüsselt auf dem Gerät gespeichert und nur nach der biometrischen Bestätigung entschlüsselt.</string>
+    <string name="bio_offer_yes">Einrichten</string>
+    <string name="bio_offer_later">Jetzt nicht</string>
+    <string name="bio_offer_never">Nie</string>
+    <string name="bio_enabled">Biometrische Anmeldung ist eingerichtet.</string>
+    <string name="bio_disabled">Biometrische Anmeldung ist ausgeschaltet.</string>
+    <string name="bio_menu_off">Biometrische Anmeldung ausschalten</string>
+    <string name="bio_invalid">Die gespeicherte Anmeldung passt nicht mehr, zum Beispiel weil das Passwort geändert wurde. Melde dich einmal mit Passwort an, dann kannst du die biometrische Anmeldung neu einrichten.</string>
+    <string name="bio_reset">Die biometrische Anmeldung wurde zurückgesetzt, weil sich Fingerabdrücke oder Gesichter auf dem Gerät geändert haben. Melde dich einmal mit Passwort an, um sie neu einzurichten.</string>
+</resources>

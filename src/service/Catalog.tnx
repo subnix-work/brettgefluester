@@ -111,6 +111,9 @@ namespace service
             if (q.maxDuration > 0 && r.game.playTime > q.maxDuration) {
                 return false
             }
+            if (q.maxAge > 0 && r.game.minAge > q.maxAge) {
+                return false
+            }
             if (q.complexity > 0 && r.game.complexity != q.complexity) {
                 return false
             }

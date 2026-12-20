@@ -10,7 +10,7 @@ Gebaut mit [Tinox](https://github.com/subnix-work/tinox) (Backend und Tinox-UI),
 
 ## Funktionen
 
-- **Spiele**: Titel, Beschreibung, Cover (Upload oder URL), Spieleranzahl (min./max./optimal), Spieldauer, Mindestalter, Kategorie, Schwierigkeitsgrad, Besitzer (auch mehrere), optionaler BoardGameGeek-Link. Suche, Filter (Kategorie, Spieleranzahl, Spieldauer, Schwierigkeit, Besitzer) und Sortierung, als Karten oder Tabelle.
+- **Spiele**: Titel, Beschreibung, Cover (Upload oder URL), Spieleranzahl (min./max./optimal), Spieldauer, Mindestalter, Kategorie, Schwierigkeitsgrad, Besitzer (auch mehrere), optionaler BoardGameGeek-Link. Suche, Filter (Kategorie, Spieleranzahl, Spieldauer, Mindestalter, Schwierigkeit, Besitzer) und Sortierung, als Karten oder Tabelle.
 - **Spieler**: mit oder ohne Benutzerkonto, Profilbild, eigene Spiele, Bewertungen und Gruppen.
 - **Bewertungen** mit 1–5 Sternen: 1 Spiele ich nicht gerne · 2 Eher ungern · 3 Spiele ich gelegentlich · 4 Spiele ich gerne · 5 Eines meiner Lieblingsspiele. Pro Spieler und Spiel eine Bewertung, jederzeit änderbar. Angezeigt werden Durchschnitt, Verteilung und Einzelbewertungen. Nicht bewertete Spiele gelten nicht als schlecht.
 - **Gruppen**: feste Runden und spontane Runden, mit den Lieblingsspielen der Gruppe.

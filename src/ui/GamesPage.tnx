@@ -61,6 +61,7 @@ namespace ui
             const q = s.query
             const counts = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12]
             const durations = [15, 30, 45, 60, 90, 120, 180, 240]
+            const ages = [3, 4, 5, 6, 8, 10, 12, 14, 16, 18]
             var cats: List<String> = ["Alle"]
             var catValues: List<String> = [""]
             for c in GameService::usedCategories() {
@@ -72,6 +73,7 @@ namespace ui
                 W::field("Kategorie", W::choice(cats, catValues, q.category, fn(v: String) { q.category = v })),
                 W::field("Spieleranzahl", W::choice(GamesPage::numbers("", counts, " Spieler"), GamesPage::values(counts), q.players.toString(), fn(v: String) { q.players = W::num(v) })),
                 W::field("Spieldauer", W::choice(GamesPage::numbers("bis ", durations, " Min."), GamesPage::values(durations), q.maxDuration.toString(), fn(v: String) { q.maxDuration = W::num(v) })),
+                W::field("Mindestalter", W::choice(GamesPage::numbers("bis ", ages, " Jahre"), GamesPage::values(ages), q.maxAge.toString(), fn(v: String) { q.maxAge = W::num(v) })),
                 W::field("Schwierigkeit", W::choice(["Beliebig", "Einsteiger", "Leicht", "Mittel", "Anspruchsvoll", "Experte"], ["0", "1", "2", "3", "4", "5"], q.complexity.toString(), fn(v: String) { q.complexity = W::num(v) })),
                 W::field("Besitzer", GamesPage::ownerChoice(s)),
                 W::field("Sortierung", W::choice(["Titel A–Z", "Beste Bewertung", "Neueste zuerst", "Kürzeste Dauer", "Einfachste zuerst"], ["title", "rating", "newest", "duration", "complexity"], q.sort, fn(v: String) { q.sort = v })),

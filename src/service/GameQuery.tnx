@@ -10,6 +10,8 @@ namespace service
         var players: Int64
         // 0 = any play time
         var maxDuration: Int64
+        // 0 = any minimum age; otherwise games whose minimum age is at most this
+        var maxAge: Int64
         // 0 = any complexity
         var complexity: Int64
         // 0 = any owner
@@ -24,6 +26,7 @@ namespace service
             q.category = ""
             q.players = 0
             q.maxDuration = 0
+            q.maxAge = 0
             q.complexity = 0
             q.ownerId = 0
             q.sort = "title"

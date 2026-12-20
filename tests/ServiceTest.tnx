@@ -359,6 +359,7 @@ class ServiceTest
         const f3 = TestDb::form("Codenames", 4, 8)
         f3.category = "Partyspiel"
         f3.playTime = 15
+        f3.minAge = 10
         GameService::create(f3)
         RatingService::rate(TestDb::admin(), p.id, g1.id, 5)
         const rows = Catalog::rows(p.id, "k")
@@ -374,8 +375,11 @@ class ServiceTest
         const q4 = GameQuery::all()
         q4.ownerId = p.id
         q4.sort = "rating"
+        const q5 = GameQuery::all()
+        q5.maxAge = 8
+        const young = Catalog::search(rows, q5)
         const sorted = byTitle[0].game.title == "Agricola" && byTitle[2].game.title == "Zug um Zug"
-        return sorted && five.len() == 2 && Catalog::search(rows, q2).len() == 1 && Catalog::search(rows, q3)[0].game.title == "Codenames" && Catalog::search(rows, q4).len() == 1 && Catalog::favourites(rows, 5).len() == 1
+        return sorted && five.len() == 2 && Catalog::search(rows, q2).len() == 1 && Catalog::search(rows, q3)[0].game.title == "Codenames" && Catalog::search(rows, q4).len() == 1 && Catalog::favourites(rows, 5).len() == 1 && young.len() == 2 && young[0].game.title == "Agricola" && young[1].game.title == "Zug um Zug"
     }
 
     @Test("suggestions from the database: exclusions and the favourite of the group")
